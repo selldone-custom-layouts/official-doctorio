@@ -1,0 +1,15 @@
+{
+ "name": "Doctorio",
+ "art": "whisk",
+ "bg": "#ffffff",
+ "ink": "#182520",
+ "muted": "#53615c",
+ "accent": "#17745a",
+ "line": "#d0e5dd",
+ "serif": "Bricolage+Grotesque:wght@800",
+ "sans": "Figtree:wght@700",
+ "serifCss": "\"Bricolage Grotesque\",system-ui,sans-serif",
+ "sansCss": "\"Figtree\",system-ui,sans-serif",
+ "nameWeight": 800,
+ "nameTracking": "-.02em"
+}

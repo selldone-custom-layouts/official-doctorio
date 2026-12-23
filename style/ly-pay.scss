@@ -1,0 +1,537 @@
+/* ▆▆▆▆▆▆▆▆▆▆▆▆▆▆ The pending-payment pill and the order page's payment band ▆▆▆▆▆▆▆▆▆▆▆▆▆▆
+   (owner, 4 Dec 2026, Webino "Model A"; components/ly/pay/). In place of Selldone's orange circle, which stays
+   mounted (its dialog owns the payment form) but is never drawn. Family tokens only: the action colour for the time,
+   a warm warning for the last two minutes, the family's error for expired and declined; the skin's pill and inner
+   radius; one inset focus ring; Arabic mirrored. */
+
+:root {
+  --ly-warn: #b4530a;
+  --ly-warn-soft: #fff1e6;
+  --ly-ok: #15803d;
+  --ly-pp-shadow: 0 18px 50px -18px color-mix(in srgb, var(--ly-ink) 45%, transparent);
+}
+html.ly-dark {
+  --ly-warn: #f5b35c;
+  --ly-warn-soft: #3a2a14;
+  --ly-ok: #4ade80;
+  --ly-pp-shadow: 0 18px 50px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* Selldone's circle: never drawn (its dialog stays) */
+.s--storefront-master-payment-circle-progress {
+  display: none !important;
+}
+
+/* the page keeps room for the pill: nothing is ever under it */
+html.ly-pp-on .ly.ly-ftrwrap {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+@media (max-width: 600px) {
+  html.ly-pp-on .ly.ly-ftrwrap {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+}
+
+.ly-sr {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── the pill ── */
+.ly.ly-pp-wrap {
+  position: fixed;
+  inset-inline-start: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 1004;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: calc(100vw - 40px);
+  font-family: var(--ly-sans);
+  pointer-events: none;
+}
+.ly-pp-wrap > * {
+  pointer-events: auto;
+}
+.ly .ly-pp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 7px;
+  padding-inline-start: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+  box-shadow: var(--ly-pp-shadow), inset 0 0 0 1px var(--ly-line);
+  font: inherit;
+  text-align: start;
+}
+.ly .ly-pp-ring {
+  --p: 1;
+  --c: var(--ly-act);
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--c) calc(var(--p) * 360deg), var(--ly-line) 0);
+  transition: background 0.9s linear;
+}
+.ly .ly-pp-ring::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--ly-paper);
+}
+.ly .ly-pp-ring.sm {
+  width: 34px;
+  height: 34px;
+}
+.ly .ly-pp-art {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--ly-ink);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ly .ly-pp-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.ly .ly-pp-l1 {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ly .ly-pp-l2 {
+  font-size: 12.5px;
+  color: var(--ly-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+.ly .ly-pp-tm {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ly-ink);
+}
+.ly .ly-pp-test {
+  font-style: normal;
+  font: 600 10.5px/1 var(--ly-sans);
+  letter-spacing: 0.06em;
+  background: var(--ly-warn-soft);
+  color: var(--ly-warn);
+  border-radius: 999px;
+  padding: 3px 7px;
+  margin-inline-start: 6px;
+  vertical-align: 1px;
+}
+.ly .ly-pp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ly-act);
+  color: var(--ly-act-on);
+  font: 600 13.5px/1 var(--ly-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  text-align: center;
+}
+.ly .ly-pp-btn:hover {
+  background: var(--ly-act-deep);
+  color: var(--ly-act-on);
+}
+.ly .ly-pp-btn.ghost {
+  background: transparent;
+  color: var(--ly-ink);
+  box-shadow: inset 0 0 0 1px var(--ly-line-2);
+}
+.ly .ly-pp-btn.ghost:hover {
+  background: var(--ly-band);
+}
+.ly .ly-pp-btn.sm {
+  min-height: 34px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+}
+.ly .ly-pp-btn .ly-pp-short {
+  display: none;
+}
+.ly .ly-pp-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ly-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ly .ly-pp-x .i {
+  width: 16px;
+  height: 16px;
+}
+.ly .ly-pp-x:hover {
+  background: var(--ly-act-soft);
+  color: var(--ly-ink);
+}
+.ly :is(.ly-pp-btn, .ly-pp-x, .ly-pp.mini):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ly-ring), inset 0 0 0 4px var(--ly-paper);
+}
+/* collapsed: the ring and the time */
+.ly .ly-pp.mini {
+  gap: 8px;
+  padding: 6px;
+  padding-inline-end: 14px;
+  cursor: pointer;
+}
+.ly .ly-pp.mini .ly-pp-ring {
+  width: 34px;
+  height: 34px;
+}
+.ly .ly-pp.mini .ly-pp-art {
+  width: 15px;
+  height: 15px;
+}
+.ly .ly-pp.mini .ly-pp-tm {
+  font-size: 13px;
+}
+/* the last two minutes */
+.ly :is(.ly-pp, .ly-pp-it).warn .ly-pp-ring {
+  --c: var(--ly-warn);
+}
+.ly .ly-pp.warn :is(.ly-pp-l1, .ly-pp-tm) {
+  color: var(--ly-warn);
+}
+/* expired, declined */
+.ly :is(.ly-pp, .ly-pp-it).dead .ly-pp-ring {
+  --c: var(--ly-err);
+  --p: 0 !important;
+}
+.ly .ly-pp.fail .ly-pp-ring {
+  --c: var(--ly-err);
+}
+.ly .ly-pp:is(.dead, .fail) .ly-pp-l1 {
+  color: var(--ly-err);
+}
+/* processing: a turning ring, no time */
+.ly .ly-pp.proc .ly-pp-ring {
+  background: conic-gradient(var(--ly-act) 0 90deg, var(--ly-line) 0);
+}
+.ly .ly-pp-ring.spin {
+  animation: ly-pp-spin 1.2s linear infinite;
+}
+.ly .ly-pp-ring.spin .ly-pp-art {
+  animation: ly-pp-spin 1.2s linear infinite reverse;
+}
+@keyframes ly-pp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ly .ly-pp-ring.spin,
+  .ly .ly-pp-ring.spin .ly-pp-art {
+    animation: none;
+  }
+}
+/* received */
+.ly .ly-pp.ok .ly-pp-ring,
+.ly .ly-pp.ok .ly-pp-ring::after {
+  background: var(--ly-ok);
+}
+.ly .ly-pp.ok .ly-pp-art {
+  stroke: var(--ly-paper);
+  stroke-width: 2.4;
+}
+.ly .ly-pp.ok {
+  padding-inline-end: 20px;
+}
+/* several: the list */
+.ly .ly-pp-list {
+  width: 340px;
+  max-width: 100%;
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+  border-radius: var(--ly-r-pn);
+  box-shadow: var(--ly-pp-shadow), inset 0 0 0 1px var(--ly-line);
+  overflow: hidden;
+}
+.ly .ly-pp-it {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.ly .ly-pp-it + .ly-pp-it {
+  border-top: 1px solid var(--ly-line);
+}
+.ly .ly-pp-grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.ly .ly-pp-it.warn .ly-pp-l2 {
+  color: var(--ly-warn);
+}
+
+/* phones: full width at the bottom, the button says "Resume" */
+@media (max-width: 600px) {
+  .ly.ly-pp-wrap {
+    inset-inline: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    max-width: none;
+    align-items: stretch;
+  }
+  .ly .ly-pp:not(.mini) {
+    width: 100%;
+  }
+  .ly .ly-pp:not(.mini) .ly-pp-txt {
+    flex: 1;
+  }
+  .ly .ly-pp.mini {
+    align-self: flex-start;
+  }
+  .ly .ly-pp-lft {
+    display: none;
+  }
+  .ly .ly-pp-btn .ly-pp-full {
+    display: none;
+  }
+  .ly .ly-pp-btn .ly-pp-short {
+    display: inline;
+  }
+  .ly .ly-pp.fail,
+  .ly .ly-pp.dead {
+    flex-wrap: wrap;
+    border-radius: var(--ly-r-pn);
+  }
+  .ly .ly-pp.fail .ly-pp-txt,
+  .ly .ly-pp.dead .ly-pp-txt {
+    flex: 1 1 calc(100% - 100px);
+  }
+  .ly .ly-pp.fail .ly-pp-btn,
+  .ly .ly-pp.dead .ly-pp-btn {
+    flex: 1;
+  }
+  .ly .ly-pp-list {
+    width: 100%;
+  }
+}
+
+/* ── the order page: one tinted chip and the band inside Selldone's Payment box ── */
+.ly-pay-box > .text-start > p > .v-chip {
+  display: none !important;
+}
+.ly.ly-pay-host {
+  margin: 0 0 16px;
+  font-family: var(--ly-sans);
+  color: var(--ly-ink);
+}
+.ly .ly-pay-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -4px 0 12px;
+}
+.ly .ly-pay-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12px/1 var(--ly-sans);
+  border-radius: 999px;
+  padding: 6px 11px;
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .ly-pay-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ly .ly-pay-chip.wait {
+  background: var(--ly-warn-soft);
+  color: var(--ly-warn);
+}
+.ly .ly-pay-chip.bad {
+  background: var(--ly-err-soft);
+  color: var(--ly-err);
+}
+.ly .ly-pay-chip.paid {
+  background: var(--ly-act-soft);
+  color: var(--ly-act-text);
+}
+.ly .ly-pay-chip.test {
+  background: var(--ly-warn-soft);
+  color: var(--ly-warn);
+  letter-spacing: 0.06em;
+}
+.ly .ly-pay-band {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 16px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ly-act-text) 30%, transparent);
+}
+.ly .ly-pay-ic {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--ly-paper);
+  display: grid;
+  place-items: center;
+}
+.ly .ly-pay-ic .ly-pp-art {
+  width: 20px;
+  height: 20px;
+}
+.ly .ly-pay-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ly .ly-pay-tx b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ly .ly-pay-sub {
+  font-size: 13px;
+  color: var(--ly-muted);
+}
+.ly .ly-pay-tm {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ly-ink);
+}
+.ly .ly-pay-btns {
+  display: flex;
+  gap: 8px;
+}
+.ly .ly-pay-meter {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--ly-line);
+  overflow: hidden;
+}
+.ly .ly-pay-meter i {
+  display: block;
+  height: 100%;
+  background: var(--ly-act);
+  border-radius: 99px;
+  transition: width 1s linear;
+}
+.ly .ly-pay-band.warn {
+  background: var(--ly-warn-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ly-warn) 30%, transparent);
+}
+.ly .ly-pay-band.warn b,
+.ly .ly-pay-band.warn .ly-pay-tm {
+  color: var(--ly-warn);
+}
+.ly .ly-pay-band.warn .ly-pay-meter i {
+  background: var(--ly-warn);
+}
+.ly .ly-pay-band:is(.dead, .fail) {
+  background: var(--ly-err-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ly-err) 30%, transparent);
+}
+.ly .ly-pay-band:is(.dead, .fail) b {
+  color: var(--ly-err);
+}
+.ly .ly-pay-band.fail .ly-pay-meter i {
+  background: var(--ly-err);
+}
+.ly .ly-pay-band.proc .ly-pay-ic {
+  animation: ly-pp-spin 1.2s linear infinite;
+}
+.ly .ly-pay-band.ok .ly-pay-ic {
+  background: var(--ly-ok);
+}
+.ly .ly-pay-band.ok .ly-pay-ic .ly-pp-art {
+  stroke: var(--ly-paper);
+  stroke-width: 2.4;
+}
+@media (max-width: 600px) {
+  .ly .ly-pay-band {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ly .ly-pay-btns {
+    grid-column: 1 / -1;
+  }
+  .ly .ly-pay-btns .ly-pp-btn {
+    flex: 1;
+  }
+}
+@media (max-width: 600px) {
+  .ly .ly-pp:not(.mini) .ly-pp-l1 {
+    white-space: normal;
+  }
+}
+.ly.ly-pay-host {
+  background: transparent;
+  margin-top: 6px;
+}
+
+/* Selldone's payment table on phones: it fits the box (its 300 px title column and the negative side margins made it
+   650 px wide inside a clipped wrapper, which cut off the bank-transfer receipt upload) */
+@media (max-width: 600px) {
+  .ly-pay-box .mx-n5 {
+    margin-inline: 0 !important;
+  }
+  .ly-pay-box .v-table th.min-width-300,
+  .ly-pay-box .v-table td.min-width-300 {
+    min-width: 0 !important;
+  }
+  .ly-pay-box .v-table table {
+    width: 100%;
+    table-layout: auto;
+  }
+  .ly-pay-box .v-table :is(th, td) {
+    padding-inline: 8px !important;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 600px) {
+  .ly-pay-box .v-table [class*="min-width-"] {
+    min-width: 0 !important;
+  }
+  .ly-pay-box .v-table,
+  .ly-pay-box .v-table .v-table__wrapper,
+  .ly-pay-box .v-table table {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}

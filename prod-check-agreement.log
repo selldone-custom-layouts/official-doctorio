@@ -1,0 +1,13 @@
+ok   home      /  .ly=6 text=2845
+ok   category  /listing/general-practitioners  .ly=6 text=4063
+ok   profile   /listing/general-practitioners/dr-kenji-watanabe-808  .ly=6 text=2556
+ok   product   /product/747738  .ly=6 text=1520
+ok   journal   /blog  .ly=6 text=1310
+ok   post      /blog/booking-a-vet-visit-a-checklist-for-pet-owners-36921  .ly=6 text=2256
+ok   bag       /basket/SERVICE  .ly=7 text=971
+     booking box in deposit or clinic-fee mode: yes; the cart line says so: yes
+ok   checkout  /basket/SERVICE?step=checkout  .ly=7 text=1357
+     checkout shows 1 line(s) in "Your booking"
+files served from the local build: 65 (shop.js yes, shop.css yes)
+PROD-CHECK OK
+EXIT 0

@@ -1,0 +1,1910 @@
+/* ▆▆▆▆▆▆▆▆▆▆▆▆▆▆ Doctorio — the directory ▆▆▆▆▆▆▆▆▆▆▆▆▆▆
+   The home's sections, the specialist search, the profile and the booking box (calendar, hours, the visit's
+   form), carried over from Doctorio 1.0.2 (components/doctorio/doctorio.scss) onto the base's family tokens:
+   the deep family ink, open days and hours on the soft action tint, the chosen one on the action colour, white
+   cards with a hairline on the family's lightest band, Bricolage Grotesque over Figtree. Every colour is a
+   --ly-* token, so the palettes, a custom colour and dark mode follow. Radii: the panel, the inner box, a pill
+   or a circle. Focus: one inset ring per control. No underlines; hover changes colour only. */
+
+/* ───────── shared parts ───────── */
+.ly .dx-sec {
+  padding-block: clamp(36px, 5.4vw, 68px);
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+}
+.ly .dx-sec.-tight {
+  padding-block: clamp(20px, 3vw, 32px) clamp(40px, 6vw, 72px);
+  background: var(--ly-band);
+}
+.ly .dx-sec.dx-band {
+  background: var(--ly-band);
+}
+.ly .dx-sec-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: clamp(18px, 2.6vw, 28px);
+}
+.ly .dx-eyebrow {
+  margin: 0 0 12px;
+  font: 700 13px/1.3 var(--ly-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ly-act-text);
+}
+.ly .dx-t {
+  margin: 0 0 10px;
+  font: 700 clamp(19px, 2.1vw, 22px) / 1.25 var(--ly-serif);
+  letter-spacing: -0.015em;
+  color: var(--ly-ink);
+}
+.ly .dx-t.-sm {
+  margin: 16px 0 8px;
+  font-size: 16.5px;
+  letter-spacing: -0.005em;
+}
+.ly .dx-note {
+  margin: 0;
+  font: 400 14px/1.5 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-prose {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--ly-ink);
+  unicode-bidi: plaintext;
+}
+.ly .dx-btn.-block {
+  display: flex;
+  width: 100%;
+}
+.ly .dx-btn .i {
+  width: 18px;
+  height: 18px;
+}
+.ly .dx-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ly .dx-btn {
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+/* a quiet text button: the action colour, never a line under it */
+.ly .dx-textbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-inline: -10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ly-act-text);
+  font: 600 14px/1.2 var(--ly-sans);
+  cursor: pointer;
+  text-decoration: none;
+}
+.ly .dx-textbtn:hover {
+  color: var(--ly-ink);
+}
+.ly .dx-textbtn .i {
+  width: 16px;
+  height: 16px;
+}
+.ly .dx-textbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ly .dx-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ly .dx-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ly-plate);
+  color: var(--ly-muted);
+  font: 600 13px/1.3 var(--ly-sans);
+}
+.ly .dx-tag .i {
+  width: 14px;
+  height: 14px;
+}
+.ly .dx-tag.-ok {
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-tag.-star {
+  color: var(--ly-ink);
+}
+.ly .dx-tag.-star span {
+  color: var(--ly-muted);
+  font-weight: 500;
+}
+.ly .dx-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+  font: 600 14.5px/1.45 var(--ly-sans);
+}
+.ly .dx-warn {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-err-soft);
+  color: var(--ly-err);
+  font: 500 14.5px/1.45 var(--ly-sans);
+}
+.ly .dx-skel {
+  min-height: 120px;
+  border-radius: var(--ly-r-pn);
+  background: linear-gradient(90deg, var(--ly-plate) 25%, var(--ly-paper) 50%, var(--ly-plate) 75%);
+  background-size: 200% 100%;
+  animation: dx-skel 1.4s linear infinite;
+}
+@keyframes dx-skel {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ly .dx-skel {
+    animation: none;
+  }
+}
+
+/* ───────── form fields (the search panel, the filters, the visit's form) ───────── */
+.ly .dx-fld {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ly .dx-fld > label,
+.ly .dx-fld > legend {
+  padding: 0;
+  font: 700 12px/1.3 var(--ly-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ly-muted);
+}
+.ly .dx-fld select,
+.ly .dx-fld textarea,
+.ly .dx-fld input[type="text"],
+.ly .dx-fld input[type="email"],
+.ly .dx-fld input[type="tel"],
+.ly .dx-fld input[type="search"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-field);
+  box-shadow: inset 0 0 0 1px var(--ly-field-line);
+  color: var(--ly-ink);
+  font: 500 16px/1.3 var(--ly-sans);
+}
+.ly .dx-fld select {
+  appearance: none;
+  padding-inline-end: 40px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ly-muted) 50%), linear-gradient(135deg, var(--ly-muted) 50%, transparent 50%);
+  background-position: calc(100% - 21px) 50%, calc(100% - 16px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+[dir="rtl"] .ly .dx-fld select,
+.ly[dir="rtl"] .dx-fld select {
+  background-position: 16px 50%, 21px 50%;
+}
+.ly .dx-fld select[multiple] {
+  background-image: none;
+  padding-inline-end: 12px;
+}
+.ly .dx-fld select option {
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+}
+.ly .dx-fld textarea {
+  display: block;
+  min-height: 112px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.ly .dx-fld input::placeholder {
+  color: var(--ly-muted);
+  opacity: 1;
+}
+.ly .dx-fld input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.ly .dx-fld select:focus-visible,
+.ly .dx-fld textarea:focus-visible,
+.ly .dx-fld input:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-act-text);
+}
+.ly .dx-fld.-inline {
+  grid-template-columns: auto minmax(150px, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+/* a field with its button inside (the filter's text search) */
+.ly .dx-inp-btn {
+  position: relative;
+  display: block;
+}
+.ly .dx-inp-btn input {
+  padding-inline-end: 46px;
+}
+.ly .dx-inp-btn button {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-end: 4px;
+  width: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+  cursor: pointer;
+}
+.ly .dx-inp-btn button:hover {
+  background: var(--ly-act);
+  color: var(--ly-act-on);
+}
+.ly .dx-inp-btn button .i {
+  width: 17px;
+  height: 17px;
+}
+.ly .dx-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ly .dx-seg button {
+  min-height: 36px;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-field-line);
+  color: var(--ly-ink);
+  font: 600 14px/1.2 var(--ly-sans);
+  cursor: pointer;
+}
+.ly .dx-seg button:hover {
+  background: var(--ly-plate);
+}
+.ly .dx-seg button[aria-pressed="true"] {
+  background: var(--ly-alt);
+  box-shadow: none;
+  color: var(--ly-alt-on);
+}
+.ly .dx-seg button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring-in), inset 0 0 0 4px var(--ly-ring);
+}
+.ly .dx-seg button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ───────── the home: hero and the search panel ───────── */
+.ly .dx-hero {
+  padding-block: clamp(28px, 4.6vw, 60px) clamp(28px, 4vw, 48px);
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+}
+.ly .dx-hero-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(24px, 3.4vw, 48px);
+  align-items: center;
+}
+.ly .dx-hero .dx-h1 {
+  font-size: clamp(34px, 5.2vw, 62px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+.ly .dx-hero .dx-h1 em {
+  font-style: normal;
+  color: var(--ly-act-text);
+}
+.ly .dx-hero-p {
+  margin: 18px 0 0;
+  max-width: 54ch;
+  font: 400 clamp(16px, 1.5vw, 18.5px) / 1.55 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-hero-media {
+  min-width: 0;
+}
+.ly .dx-hero-ph {
+  aspect-ratio: 8 / 5;
+  border-radius: var(--ly-r-pn);
+  overflow: hidden;
+}
+/* live portraits: four specialists, two by two, the second column a step lower */
+.ly .dx-hero-faces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-hero-faces.n4 li:nth-child(even) {
+  transform: translateY(18px);
+}
+.ly .dx-hero-faces.n4 {
+  padding-bottom: 18px;
+}
+.ly .dx-face {
+  position: relative;
+  display: block;
+  aspect-ratio: 5 / 4;
+  border-radius: var(--ly-r-pn);
+  overflow: hidden;
+  background: var(--ly-plate);
+  isolation: isolate;
+  color: var(--ly-on-photo);
+  text-decoration: none;
+}
+.ly .dx-face img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.ly .dx-face-tx {
+  position: absolute;
+  inset-inline: 8px;
+  bottom: 8px;
+  display: grid;
+  gap: 1px;
+  padding: 8px 12px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+  font: 500 13px/1.35 var(--ly-sans);
+}
+.ly .dx-face-tx b {
+  font: 700 14.5px/1.3 var(--ly-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ly .dx-face-tx span {
+  color: var(--ly-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ly .dx-face:hover .dx-face-tx b {
+  color: var(--ly-act-text);
+}
+.ly .dx-face:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--ly-ring);
+}
+.ly .dx-search {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+  padding: 16px;
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-band);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+}
+.ly .dx-search .dx-btn {
+  min-height: 44px;
+}
+.ly .dx-hero .dx-warn {
+  grid-column: 1 / -1;
+}
+@media (max-width: 979px) {
+  .ly .dx-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-hero-faces {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ly .dx-hero-faces.n2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ly .dx-hero-faces.n4 li:nth-child(even) {
+    transform: none;
+  }
+  .ly .dx-hero-faces.n4 {
+    padding-bottom: 0;
+  }
+  .ly .dx-face {
+    aspect-ratio: 4 / 5;
+  }
+  .ly .dx-search {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ly .dx-search .dx-fld:first-child,
+  .ly .dx-search .dx-btn {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 640px) {
+  .ly .dx-hero-faces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ly .dx-face {
+    aspect-ratio: 1 / 1;
+  }
+  .ly .dx-search {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+}
+
+/* ───────── the home: specialties ───────── */
+.ly .dx-cats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-cats.c5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.ly .dx-cats.c3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ly .dx-cats.c2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ly .dx-cats.c1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ly .dx-cats > li {
+  display: flex;
+  min-width: 0;
+}
+.ly .dx-cat {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  color: var(--ly-ink);
+  text-decoration: none;
+}
+.ly .dx-cat:hover {
+  box-shadow: inset 0 0 0 1px var(--ly-act-text);
+}
+.ly .dx-cat:hover b {
+  color: var(--ly-act-text);
+}
+.ly .dx-cat:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring);
+}
+.ly .dx-cat .chev {
+  position: absolute;
+  top: 18px;
+  inset-inline-end: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--ly-muted);
+}
+[dir="rtl"] .ly .dx-cat .chev {
+  transform: scaleX(-1);
+}
+.ly .dx-faces {
+  display: flex;
+  min-height: 44px;
+}
+.ly .dx-faces img,
+.ly .dx-faces-no {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+  background: var(--ly-plate);
+  box-shadow: 0 0 0 2px var(--ly-paper);
+  margin-inline-end: -10px;
+}
+.ly .dx-faces-no {
+  display: grid;
+  place-items: center;
+  color: var(--ly-muted);
+}
+.ly .dx-cat-tx {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ly .dx-cat-tx b {
+  font: 700 17px/1.25 var(--ly-serif);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ly .dx-cat-tx span {
+  font: 400 13.5px/1.45 var(--ly-sans);
+  color: var(--ly-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 1099px) {
+  .ly .dx-cats,
+  .ly .dx-cats.c5,
+  .ly .dx-cats.c3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ly .dx-cats.odd > li:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 520px) {
+  .ly .dx-cats,
+  .ly .dx-cats.c5,
+  .ly .dx-cats.c3,
+  .ly .dx-cats.c2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-cat {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding-inline-end: 40px;
+  }
+  .ly .dx-cat .chev {
+    top: 50%;
+    margin-top: -9px;
+  }
+  .ly .dx-cat-tx span {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ───────── the home: the newest profiles, compact ───────── */
+.ly .dx-minis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-minis.n3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ly .dx-minis.n2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ly .dx-minis.n1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ly .dx-minis > li {
+  display: flex;
+  min-width: 0;
+}
+@media (max-width: 1099px) {
+  .ly .dx-minis,
+  .ly .dx-minis.n3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ly .dx-minis.n3 > li:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .ly .dx-minis,
+  .ly .dx-minis.n3,
+  .ly .dx-minis.n2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ───────── the home: how booking works ───────── */
+.ly .dx-how-in {
+  display: grid;
+  gap: clamp(20px, 3vw, 44px);
+  align-items: center;
+}
+.ly .dx-how.-photo .dx-how-in {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+.ly .dx-how-ph {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--ly-r-pn);
+  overflow: hidden;
+}
+.ly .dx-how .dx-h2 {
+  margin-bottom: clamp(16px, 2.2vw, 24px);
+}
+.ly .dx-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-how.-photo .dx-steps {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ly .dx-steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 18px;
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+}
+.ly .dx-step-n {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+  font: 800 18px/1 var(--ly-serif);
+}
+.ly .dx-steps h3 {
+  margin: 0 0 4px;
+  font: 700 17.5px/1.25 var(--ly-serif);
+  letter-spacing: -0.01em;
+  color: var(--ly-ink);
+}
+.ly .dx-steps p {
+  margin: 0;
+  font: 400 15px/1.55 var(--ly-sans);
+  color: var(--ly-muted);
+}
+@media (max-width: 899px) {
+  .ly .dx-steps,
+  .ly .dx-how.-photo .dx-how-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-how-ph {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+/* ───────── the home: health guides ───────── */
+.ly .dx-posts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-posts.n2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ly .dx-posts.n1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ly .dx-posts > li {
+  display: flex;
+  min-width: 0;
+}
+.ly .dx-post {
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  overflow: hidden;
+  color: var(--ly-ink);
+  text-decoration: none;
+}
+.ly .dx-post-ph {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  background: var(--ly-plate);
+  color: var(--ly-muted);
+}
+.ly .dx-posts.n1 .dx-post {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-rows: auto;
+}
+.ly .dx-post-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ly .dx-post-tx {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 16px 18px 18px;
+}
+.ly .dx-post-tx time {
+  font: 600 12.5px/1.3 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-post-tx b {
+  font: 700 18px/1.25 var(--ly-serif);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ly .dx-post:hover b {
+  color: var(--ly-act-text);
+}
+.ly .dx-post-tx span {
+  font: 400 14.5px/1.5 var(--ly-sans);
+  color: var(--ly-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ly .dx-post:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring);
+}
+@media (max-width: 899px) {
+  .ly .dx-posts,
+  .ly .dx-posts.n2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-post {
+    grid-template-columns: 132px minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .ly .dx-post-ph {
+    aspect-ratio: auto;
+    min-height: 112px;
+  }
+}
+
+/* ───────── the home: are you a specialist ───────── */
+.ly .dx-cta-sec {
+  padding-top: 0;
+}
+.ly .dx-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+  padding: clamp(22px, 3.4vw, 36px);
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-dark);
+  color: var(--ly-dark-ink);
+}
+.ly .dx-cta .dx-h2 {
+  color: var(--ly-dark-ink);
+}
+.ly .dx-cta p {
+  margin: 8px 0 0;
+  max-width: 60ch;
+  font: 400 16px/1.55 var(--ly-sans);
+  color: var(--ly-dark-muted);
+}
+
+/* ───────── a specialist: the search result row and the compact card ───────── */
+.ly .dx-results {
+  display: grid;
+  gap: 12px;
+}
+.ly .dx-doc {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: start;
+  padding: 16px;
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  color: var(--ly-ink);
+}
+.ly .dx-doc-ph {
+  display: block;
+  width: 112px;
+  aspect-ratio: 7 / 8;
+  border-radius: var(--ly-r-in);
+  overflow: hidden;
+  background: var(--ly-plate);
+}
+.ly .dx-doc-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ly .dx-doc-no {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--ly-muted);
+}
+.ly .dx-doc-info {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.ly .dx-doc-n {
+  margin: 0;
+  font: 700 19px/1.2 var(--ly-serif);
+  letter-spacing: -0.012em;
+}
+.ly .dx-doc-n a {
+  color: var(--ly-ink);
+  text-decoration: none;
+}
+.ly .dx-doc-n a:hover {
+  color: var(--ly-act-text);
+}
+.ly .dx-doc-sub {
+  margin: 0;
+  font: 400 15px/1.45 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-doc-desc {
+  margin: 0;
+  font: 400 14.5px/1.5 var(--ly-sans);
+  color: var(--ly-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* first bookable time; the line is reserved so the card does not jump when it arrives */
+.ly .dx-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 21px;
+  margin: 2px 0 0;
+  font: 700 14.5px/1.4 var(--ly-sans);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-next .i {
+  width: 16px;
+  height: 16px;
+}
+.ly .dx-next.-none {
+  color: var(--ly-muted);
+  font-weight: 500;
+}
+.ly .dx-doc-side {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  min-width: 150px;
+  text-align: end;
+}
+.ly .dx-doc-fee b {
+  display: block;
+  font: 700 20px/1.2 var(--ly-serif);
+  color: var(--ly-ink);
+}
+.ly .dx-doc-fee span {
+  font: 400 13.5px/1.3 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-doc-side .dx-textbtn {
+  margin-inline: 0 -10px;
+}
+/* the compact card (the home) */
+.ly .dx-doc.-mini {
+  flex: 1;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+}
+.ly .dx-doc.-mini .dx-doc-ph {
+  width: 60px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.ly .dx-doc.-mini .dx-doc-info {
+  gap: 2px;
+}
+.ly .dx-doc.-mini .dx-doc-n {
+  font: 700 16px/1.3 var(--ly-sans);
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ly .dx-doc.-mini .dx-doc-sub {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ly .dx-doc-meta {
+  margin: 0;
+  font: 500 13.5px/1.4 var(--ly-sans);
+  color: var(--ly-ink);
+}
+@media (max-width: 680px) {
+  .ly .dx-doc {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ly .dx-doc-ph {
+    width: 84px;
+  }
+  .ly .dx-doc-side {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    justify-items: start;
+    gap: 6px 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--ly-line);
+    text-align: start;
+  }
+  .ly .dx-doc-fee {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .ly .dx-doc-side .dx-textbtn {
+    order: 2;
+    margin-inline: 0;
+  }
+  .ly .dx-doc-side .dx-btn {
+    order: 3;
+  }
+}
+
+/* ───────── the specialist search ───────── */
+.ly.dx-find-page,
+.ly.dx-prof-page {
+  background: var(--ly-band);
+}
+.ly .dx-find {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.ly .dx-filters {
+  position: sticky;
+  top: calc(var(--ly-hdr-h) + 16px);
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  max-height: calc(100vh - var(--ly-hdr-h) - 32px);
+  overflow-y: auto;
+}
+.ly .dx-btn.dx-filters-toggle {
+  display: none;
+}
+.ly .dx-found {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ly .dx-found-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  min-height: 44px;
+}
+.ly .dx-found-scope {
+  margin: 0;
+  font: 500 15px/1.4 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+@media (max-width: 979px) {
+  .ly .dx-find {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ly .dx-filters {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .ly .dx-btn.dx-filters-toggle {
+    display: flex;
+  }
+  .ly .dx-filters.-closed {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .ly .dx-filters.-closed > :not(.dx-filters-toggle) {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .ly .dx-found-hd .dx-fld.-inline {
+    flex: 1 1 100%;
+  }
+}
+
+/* ───────── the profile ───────── */
+.ly .dx-prof {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-areas: "head side" "main side";
+  grid-template-rows: auto 1fr;
+  gap: 20px 24px;
+  align-items: start;
+}
+.ly .dx-prof-head {
+  grid-area: head;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 20px;
+}
+.ly .dx-prof-av {
+  width: 150px;
+  aspect-ratio: 5 / 6;
+  border-radius: var(--ly-r-in);
+  overflow: hidden;
+  background: var(--ly-plate);
+}
+.ly .dx-prof-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ly .dx-prof-id {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.ly .dx-prof-h {
+  margin: 0;
+  font: 800 clamp(26px, 3.4vw, 38px) / 1.08 var(--ly-serif);
+  letter-spacing: -0.025em;
+  color: var(--ly-ink);
+  text-wrap: balance;
+}
+.ly .dx-prof-sub {
+  margin: 0;
+  font: 400 16px/1.45 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-prof-fee {
+  margin: 2px 0 0;
+  font: 400 15px/1.3 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-prof-fee b {
+  font: 700 22px/1.2 var(--ly-serif);
+  color: var(--ly-ink);
+}
+.ly .dx-prof-side {
+  grid-area: side;
+  position: sticky;
+  top: calc(var(--ly-hdr-h) + 16px);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.ly .dx-prof-main {
+  grid-area: main;
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.ly .dx-ticks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-ticks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  font: 400 15.5px/1.5 var(--ly-sans);
+}
+.ly .dx-ticks .i {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  color: var(--ly-act-text);
+}
+.ly .dx-spec {
+  display: grid;
+  grid-template-columns: minmax(120px, 170px) minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+}
+.ly .dx-spec dt,
+.ly .dx-spec dd {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--ly-line);
+  font: 400 15px/1.45 var(--ly-sans);
+}
+.ly .dx-spec dt:first-of-type,
+.ly .dx-spec dt:first-of-type + dd {
+  border-top: 0;
+  padding-top: 2px;
+}
+.ly .dx-spec dt {
+  color: var(--ly-muted);
+}
+.ly .dx-spec dd {
+  font-weight: 600;
+  color: var(--ly-ink);
+}
+.ly .dx-spec.-hours {
+  margin-top: 14px;
+}
+.ly .dx-spec.-hours dd {
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.ly .dx-prof-addr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 500 16px/1.5 var(--ly-sans);
+}
+.ly .dx-prof-addr .i {
+  margin-top: 2px;
+  color: var(--ly-act-text);
+}
+.ly .dx-prof-main .dx-note .dx-textbtn {
+  margin-inline: -10px 6px;
+}
+@media (max-width: 1099px) {
+  .ly .dx-prof {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+@media (max-width: 979px) {
+  .ly .dx-prof {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "side" "main";
+    grid-template-rows: auto;
+  }
+  .ly .dx-prof-side {
+    position: static;
+  }
+}
+@media (max-width: 560px) {
+  .ly .dx-prof-head {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ly .dx-prof-av {
+    width: 96px;
+  }
+  .ly .dx-spec {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-spec dd {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .ly .dx-spec dt {
+    padding-bottom: 2px;
+  }
+  .ly .dx-spec dt:first-of-type + dd {
+    padding-top: 0;
+  }
+}
+
+/* ───────── the booking box: month, days, hours, the visit's form, the summary ───────── */
+.ly .dx-book {
+  display: grid;
+  gap: 14px;
+}
+.ly .dx-book-hd .dx-t {
+  margin: 0 0 2px;
+}
+.ly .dx-calhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 16px/1.3 var(--ly-sans);
+}
+.ly .dx-calhead button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-field-line);
+  color: var(--ly-ink);
+  cursor: pointer;
+}
+.ly .dx-calhead button:hover:not(:disabled) {
+  background: var(--ly-plate);
+}
+.ly .dx-calhead button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring);
+}
+.ly .dx-calhead button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+[dir="rtl"] .ly .dx-calhead .i {
+  transform: scaleX(-1);
+}
+.ly .dx-cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.ly .dx-wd {
+  padding: 4px 0;
+  font: 700 12px/1.3 var(--ly-sans);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ly-muted);
+}
+.ly .dx-day {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ly-r-in);
+  background: none;
+  color: var(--ly-ink);
+  font: 600 15px/1 var(--ly-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.ly .dx-day:disabled {
+  color: var(--ly-muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.ly .dx-day.dx-ok {
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-day.dx-ok:hover {
+  box-shadow: inset 0 0 0 1px var(--ly-soft-ink);
+}
+.ly .dx-day.dx-sel,
+.ly .dx-day.dx-sel:hover {
+  background: var(--ly-act);
+  box-shadow: none;
+  color: var(--ly-act-on);
+}
+.ly .dx-day:focus-visible,
+.ly .dx-day.dx-sel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring-in), inset 0 0 0 4px var(--ly-ring);
+}
+.ly .dx-slots-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font: 700 16px/1.3 var(--ly-sans);
+}
+.ly .dx-part {
+  margin: 10px 0 6px;
+  font: 700 12px/1.3 var(--ly-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ly-muted);
+}
+.ly .dx-slotgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+.ly .dx-slot {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+  font: 700 14.5px/1.2 var(--ly-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ly .dx-slot:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ly-soft-ink);
+}
+.ly .dx-slot.dx-sel,
+.ly .dx-slot.dx-sel:hover:not(:disabled) {
+  background: var(--ly-act);
+  box-shadow: none;
+  color: var(--ly-act-on);
+}
+.ly .dx-slot:focus-visible,
+.ly .dx-slot.dx-sel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring-in), inset 0 0 0 4px var(--ly-ring);
+}
+.ly .dx-slot:disabled {
+  background: var(--ly-plate);
+  color: var(--ly-muted);
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+/* seats left in a shared hour */
+.ly .dx-slot small {
+  display: block;
+  margin-top: 2px;
+  font: 600 11.5px/1.2 var(--ly-sans);
+}
+.ly .dx-slots > .dx-note {
+  margin-top: 8px;
+}
+/* visit details asked by the clinic */
+.ly .dx-intake {
+  display: grid;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ly-line);
+}
+.ly .dx-intake .dx-t.-sm {
+  margin: 0 0 2px;
+}
+.ly .dx-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px 16px;
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-band);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  font: 400 15px/1.4 var(--ly-sans);
+}
+.ly .dx-kv dt {
+  color: var(--ly-muted);
+}
+.ly .dx-kv dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+  color: var(--ly-ink);
+}
+
+/* Selldone's own parts inside a profile box (reviews, the message form): the Layout's type and controls */
+.ly .dx-sd .v-btn {
+  border-radius: var(--ly-r-in) !important;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: none !important;
+}
+.ly .dx-sd .v-btn.bg-primary,
+.ly .dx-sd .v-btn--variant-flat,
+.ly .dx-sd .v-btn--variant-elevated {
+  background: var(--ly-act) !important;
+  color: var(--ly-act-on) !important;
+}
+.ly .dx-sd .text-muted,
+.ly .dx-sd .text-medium-emphasis {
+  color: var(--ly-muted) !important;
+}
+
+/* the stock reviews and message cards sit flat inside the profile's own box: no second card, no second title */
+.ly .dx-sd .apple-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}
+.ly .dx-sd .apple-card > .v-card-text {
+  padding: 0 !important;
+  font: 400 15px/1.5 var(--ly-sans);
+  color: var(--ly-ink);
+}
+.ly .dx-sd .apple-card > .v-card-text > .d-flex:first-child > .d-flex:first-child,
+.ly .dx-sd .empty-tile {
+  display: none !important;
+}
+.ly .dx-sd .small {
+  font-size: 14px !important;
+  line-height: 1.5;
+}
+.ly .dx-sd .v-divider {
+  margin-block: 12px !important;
+  border-color: var(--ly-line) !important;
+  opacity: 1;
+}
+.ly .dx-sd .tile {
+  border: 0 !important;
+  border-radius: var(--ly-r-in) !important;
+  background: var(--ly-band) !important;
+  box-shadow: inset 0 0 0 1px var(--ly-line) !important;
+  max-width: 100%;
+}
+.ly .dx-sd .v-alert {
+  border-radius: var(--ly-r-in) !important;
+  background: var(--ly-act-soft) !important;
+  color: var(--ly-soft-ink) !important;
+  font: 500 15px/1.5 var(--ly-sans);
+}
+.ly .dx-sd .v-alert .v-alert__underlay,
+.ly .dx-sd .v-alert .v-alert__border {
+  display: none;
+}
+.ly .dx-sd .v-alert .v-icon {
+  color: var(--ly-soft-ink) !important;
+}
+/* a button inside a notice keeps its own icon colour (with the notice's ink the icon could not be seen on the button) */
+.ly .dx-sd .v-alert .v-btn .v-icon {
+  color: inherit !important;
+}
+.ly .dx-sd .v-btn {
+  min-height: 40px;
+  padding-inline: 16px;
+  font: 600 14px/1.1 var(--ly-sans);
+}
+.ly .dx-sd .v-btn .v-icon {
+  font-size: 18px;
+}
+.ly .dx-sd .v-btn--variant-outlined,
+.ly .dx-sd .v-btn--variant-text {
+  background: var(--ly-paper) !important;
+  color: var(--ly-ink) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--ly-field-line) !important;
+}
+.ly .dx-sd .v-rating .v-icon {
+  color: var(--ly-muted) !important;
+}
+
+/* ───────── the profile's question form (DxAsk) ───────── */
+.ly .dx-ask,
+.ly .dx-ask-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ly .dx-ask-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 640px) {
+  .ly .dx-ask-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ly .dx-ask-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.ly .dx-ask-login,
+.ly .dx-ask-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+  font: 500 15px/1.5 var(--ly-sans);
+}
+.ly .dx-ask-login > span,
+.ly .dx-ask-done > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.ly .dx-ask-done > .i {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.ly .dx-ask-done b,
+.ly .dx-ask-done span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ly .dx-ask-done b {
+  font-weight: 700;
+}
+
+/* ───────── About, and the visit's own page ───────── */
+.ly .dx-about-g {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: start;
+}
+.ly .dx-about-tx {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ly .dx-about-tx .dx-eyebrow {
+  margin: 0;
+}
+.ly .dx-about-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.ly .dx-about-ph {
+  aspect-ratio: 3 / 2;
+  border-radius: var(--ly-r-pn);
+  overflow: hidden;
+  position: sticky;
+  top: calc(var(--ly-hdr-h) + 16px);
+}
+@media (max-width: 899px) {
+  .ly .dx-about-g {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-about-ph {
+    position: static;
+    order: -1;
+  }
+}
+
+/* the specialist panel with the skin's wide photo at its far end */
+.ly .dx-cta.-photo {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) auto;
+  padding: 0;
+  overflow: hidden;
+  align-items: center;
+}
+.ly .dx-cta.-photo .dx-cta-ph {
+  align-self: stretch;
+  min-height: 220px;
+  order: 3;
+  grid-column: 1;
+  grid-row: 1;
+}
+.ly .dx-cta.-photo .dx-cta-tx {
+  grid-column: 2;
+  padding: clamp(22px, 3.4vw, 36px) 0 clamp(22px, 3.4vw, 36px) clamp(22px, 3.4vw, 40px);
+}
+.ly .dx-cta.-photo > .dx-btn {
+  grid-column: 3;
+  margin-inline: 24px clamp(22px, 3.4vw, 36px);
+}
+@media (max-width: 899px) {
+  .ly .dx-cta.-photo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-cta.-photo .dx-cta-ph {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+  }
+  .ly .dx-cta.-photo .dx-cta-tx {
+    grid-column: 1;
+    padding: 20px 20px 0;
+  }
+  .ly .dx-cta.-photo > .dx-btn {
+    grid-column: 1;
+    justify-self: start;
+    margin: 16px 20px 22px;
+  }
+}
+
+/* ───────── compare specialists ───────── */
+.ly .dx-cmp {
+  padding: clamp(14px, 2.4vw, 22px);
+}
+.ly .dx-cmp-hd {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-inline: 10px;
+  margin-bottom: 8px;
+}
+.ly .dx-cmp-scroll {
+  overflow-x: auto;
+  contain: inline-size;
+}
+.ly .dx-cmp-t {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font: 400 15px/1.45 var(--ly-sans);
+  color: var(--ly-ink);
+  text-align: start;
+}
+.ly .dx-cmp-t th,
+.ly .dx-cmp-t td {
+  padding: 12px 14px;
+  border-top: 1px solid var(--ly-line);
+  vertical-align: top;
+  text-align: start;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.ly .dx-cmp-t thead th,
+.ly .dx-cmp-t thead td {
+  border-top: 0;
+  min-width: 220px;
+}
+.ly .dx-cmp-t thead td,
+.ly .dx-cmp-t tbody th {
+  width: 150px;
+  min-width: 130px;
+  color: var(--ly-muted);
+  font-weight: 600;
+}
+.ly .dx-cmp-who {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  font-weight: 400;
+}
+.ly .dx-cmp-ph {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ly-plate);
+}
+.ly .dx-cmp-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ly .dx-cmp-n {
+  display: block;
+  font: 700 17px/1.25 var(--ly-serif);
+  color: var(--ly-ink);
+  text-decoration: none;
+}
+.ly .dx-cmp-n:hover {
+  color: var(--ly-act-text);
+}
+.ly .dx-cmp-who span {
+  font-size: 13.5px;
+  color: var(--ly-muted);
+}
+
+/* shape: a guide's cover sits inside its card with the inner radius (never a square edge against the card's round one) */
+.ly .dx-post-ph {
+  margin: 10px 10px 0;
+  border-radius: var(--ly-r-in);
+  overflow: hidden;
+}
+.ly .dx-posts.n1 .dx-post-ph {
+  margin: 10px 0 10px 10px;
+}
+@media (max-width: 899px) {
+  .ly .dx-post-ph,
+  .ly .dx-posts.n1 .dx-post-ph {
+    margin: 10px 0 10px 10px;
+  }
+}
+
+/* tablets: the booking box is as wide as the page, so its days are rows of 44 px, not tall squares */
+@media (min-width: 561px) and (max-width: 979px) {
+  .ly .dx-day {
+    aspect-ratio: auto;
+    min-height: 44px;
+  }
+}
+
+/* ───────── booking deposit (1.1.1): the profile's head and the booking box's summary ───────── */
+.ly .dx-prof-dep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 6px 0 0;
+  font: 400 14.5px/1.45 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-prof-dep b {
+  font-weight: 700;
+  color: var(--ly-soft-ink);
+}
+.ly .dx-kv .dx-dep-v {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+}
+.ly .dx-kv .dx-dep-v span {
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ly-muted);
+}
+
+/* 1.1.2: how a booking of this visit is confirmed (the booking box) */
+.ly .dx-book .dx-how {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ly-ink);
+}
+.ly .dx-book .dx-how .i {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  color: var(--ly-act-text);
+}
+
+/* ―― A search field that suggests while typing (DxSuggestInput, 1.1.12) ―― */
+.ly .dx-sg {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.ly .dx-sg-pn {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  z-index: 40;
+  width: max(100%, 320px);
+  max-width: calc(100vw - 32px);
+  max-height: min(60vh, 430px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--ly-r-pn);
+  background: var(--ly-paper);
+  box-shadow:
+    0 0 0 1px var(--ly-line),
+    0 18px 40px rgb(0 0 0 / 0.16);
+  text-align: start;
+}
+.ly .dx-sg-h {
+  margin: 0;
+  padding: 8px 10px;
+  font: 500 13.5px/1.4 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-sg-o {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: var(--ly-r-in);
+  color: var(--ly-ink);
+  text-decoration: none;
+}
+.ly .dx-sg-o:hover,
+.ly .dx-sg-o.-hl {
+  background: var(--ly-band);
+}
+.ly .dx-sg-o.-hl {
+  box-shadow: inset 0 0 0 2px var(--ly-act-text);
+}
+.ly .dx-sg-th {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--ly-plate);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-sg-th img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ly .dx-sg-th .i {
+  width: 18px;
+  height: 18px;
+}
+.ly .dx-sg-tx {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.ly .dx-sg-tx b {
+  font: 600 15px/1.3 var(--ly-sans);
+  overflow-wrap: anywhere;
+}
+.ly .dx-sg-tx small {
+  font: 400 13px/1.35 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-found-loose {
+  margin: 0 0 12px;
+}
+/* in the search page's filter column (its own scroll box) the list is as wide as the field, never wider */
+.ly .dx-filters .dx-sg-pn {
+  width: 100%;
+}
+.ly .dx-filters .dx-sg-o {
+  gap: 9px;
+}
+.ly .dx-filters .dx-sg-th {
+  width: 34px;
+  height: 34px;
+}
+
+/* ───────── the booking box on tablets (1.1.13, after Listio 1.0.14 to 1.0.16) ─────────
+   The month is one block and everything after it another, so a box as wide as the page puts the hours beside the
+   month (the days keep their shape) and the main button keeps a button's size at the end of the row. */
+.ly .dx-book-cal,
+.ly .dx-book-rest {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+@media (min-width: 720px) and (max-width: 979px) {
+  .ly .dx-book {
+    grid-template-columns: clamp(320px, 46%, 380px) minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+  .ly .dx-book > :not(.dx-book-cal):not(.dx-book-rest) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 561px) and (max-width: 719px) {
+  .ly .dx-book-cal {
+    width: 100%;
+    max-width: 420px;
+    margin-inline: auto;
+  }
+}
+@media (min-width: 640px) and (max-width: 979px) {
+  html .ly .dx-book-rest > .dx-btn.-block {
+    width: 100%;
+    max-width: 340px;
+    margin-inline-start: auto;
+  }
+}

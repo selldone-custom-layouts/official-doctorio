@@ -1,0 +1,34 @@
+*.env
+/dist
+node_modules
+/.idea
+
+# Log files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editor directories and files
+.idea
+.vscode
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+/Backend/bootstrap/cache/
+/dist.zip
+/modules/
+
+# Dev screenshots stay on disk (large PNGs; regenerate with scripts/dev-shots.cjs)
+/docs/dev-shots/
+
+# The generated dev config and the checks' inputs are part of the repo (scripts/skin-apply.mjs writes them)
+!.env
+!checks/checks.env
+
+# The loading screen's generated output (scripts/loading/make-loading.cjs writes it; the domain setting is made from it)
+/scripts/loading/out/
+
+# Release logs stay on disk: they carry local paths and the uploading account
+/release-*.log

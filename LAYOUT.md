@@ -1,0 +1,442 @@
+# Doctorio Care Directory — release notes
+
+**Doctorio Care Directory** (package `doctorio-care-directory`, Layout id 66) is the Layout of the Selldone shop
+**Doctorio** (shop 16227, xapi `doctoriom6`), built for **doctorio.selldone.shop**. It is a skin of the Layout base
+(see [`BASE.md`](BASE.md)), started from its sister Layout Listio (a services-booking marketplace on the same base)
+and carrying Doctorio's own directory pages on top. The flows and the checks are the base's.
+
+## Setup
+
+| Area | What is set |
+| --- | --- |
+| Repo | `doctorio-layout`, branch `main`; remote `upstream` (selldone/storefront, fetch only, push disabled); `origin` = `selldone-custom-layouts/official-doctorio` once published (`scripts/publish-github.sh`) |
+| Names | `manifest.json` and `selldone-layout.json` from the skin (`package` `doctorio-care-directory` is permanent; Selldone keeps the description of the first upload, 1.0.0) |
+| Dev server | port **9330**, shop `doctoriom6` (`.env`); `npm run serve` |
+| Skin | `skins/doctorio/skin.json`: Green (brand, seed `#17745a`), Teal, Blue, Coral, Plum; Bricolage Grotesque over Figtree; radius 14 / 10 px; basket word "cart"; the skin's words; four photos |
+| Prefix | `dx-` for classes, `Dx` for components, `dx.*` for words, `components/ly/dx/` (the ported directory code and the code renamed from Listio's `li-` share it) |
+| Built from | base `c2670d0` (scaffold `d73400d`), then Listio's code from its scaffold `1d08699` to `88d9f0e` (`deda8df`), renamed to `dx` (`12c72fa`) |
+
+## What the Layout is (1.1.2)
+
+A directory of doctors, dentists, therapists and veterinarians with appointment booking, on Selldone's **listing
+module**. A specialist is a listing item; the visit is the SERVICE product named in the item's `meta.product_id`,
+with Selldone's native appointment settings. Nothing about the shop is written in code: names, prices, hours,
+specialties and filters are read live.
+
+| Part | What it is | Files |
+| --- | --- | --- |
+| Data | The listing's info, categories (specialties), items, one item, the visit product and the live seats per hour, through the storefront's axios and `window.XAPI`; one shared store of the directory (`dxDir`) for the shell and the pages; the visit on a cart or order line (`dxVisitWhen`, `dxVisitAnswers`, `dxVisitType`); the booking deposit (`dxOffer`, `dxIsDeposit`, `dxDepositNote`, `dxDepositLines`, `dxProfileOfProduct`) | `components/ly/dx/dx-data.ts` |
+| Look | Family tokens only (`--ly-*`): white cards with a hairline on the family's lightest band, the deep family ink, open days and hours on the soft action tint, the chosen one on the action colour; Bricolage Grotesque 700–800 over Figtree; 14 px panels, 10 px inner boxes, pills and circles; one inset focus ring per control; no underlines | `style/doctorio.scss` (shell, cart, order; from Listio), `style/doctorio-dir.scss` (the directory), both loaded last in `StorefrontApp.vue` |
+| Header | The cross mark and the wordmark, Specialties (the base's `#dd-shop` menu, listing the listing's categories with a face each), Find a specialist, Health guides, Help, My visits; search (the directory's own search while typing; Enter opens `/listing?q=`), the language and currency pill, account, cart, "Find care". Phone: `.menu-btn`, mark, search, `.bag-btn`; the panel lists the specialties and the pages | `components/ly/shell/LyHeader.vue`, `LyLogo.vue` |
+| Footer | The family dark: the name and the directory's own description, Specialties, Patients, the shop's pages, the Theme row and the legal row | `components/ly/shell/LyFooter.vue` |
+| Home | Six sections through the base's section system, below | `components/ly/home/sections/dx/*.vue`, `components/ly/dx/dx-home.ts`, `sections.json` |
+| Specialist search | `/listing` and `/listing/:category`: the title band with the listing's (or the specialty's) own title and description; filters from the shop's own search settings (text, specialty, city or my location with a radius, gender, language, visit type, state), sort; one specialist per row (portrait, name, specialty and clinic, city, the story's first lines, "Next available" from the live schedule and capacity, the fee, See times, Compare); the whole state in the address | `pages/listing/StorefrontPageListing.vue`, `components/ly/dx/DxDoctorCard.vue` |
+| Profile | `/listing/:category/:item`: the head card (portrait, name, specialty and clinic, city, real badges, visit types, fee; in deposit mode "from $60 per visit" and "Deposit to book: $10"), then on a phone the booking box, then About and Services, Details, Location and hours, Reviews and "Ask a question" (Selldone's own components, restyled); the booking box sticks on the right | `pages/listing/item/StorefrontPageListingItem.vue` |
+| Booking box | Unchanged from 1.0.2 in what it reads and sends: hours from the platform helper `getAppointmentHours`, live seats from the service-capacity endpoint, the hour as a window when `capacity.hourly > 1`, the visit form from `product.inputs`, the answers posted as the basket item's message after add-to-cart, the selection kept across sign-in (sessionStorage), the vendor offer, changing the time of a visit already in the cart. New: its words go through `t()`, the look is the family's, and the saved answers are also written to the store's own cart line so the cart shows them without a reload. 1.1.1: deposit mode (below) | `components/ly/dx/DxBooking.vue` |
+| Compare | `/listing/compare`: the chosen specialists side by side (specialty, fee, where, the profile's own meta), a designed empty state under two; Selldone's compare bar restyled | `pages/listing/compare/StorefrontPageListingCompare.vue` |
+| Visit product page | `/product/<id>` of a visit (a direct link, or "Change the time" in the cart): the same head card and booking box as a profile; the fee is the profile's (found for the visit), never the product's | `pages/product/StorefrontPageProduct.vue` |
+| Cart, checkout | A cart of visits: each line shows the day and time (a window when the hour is shared), the visit type, the reason and the other answers; no count stepper, no stock word, no delivery row, no Delivery step, no "Often added". Checkout asks the email, the phone and a note for the clinic; an address **only when a line's visit type is a home visit** (`has_delivery` is overridden for a service cart). With no payable way the receipt says so and the checkout stays. A line booked with a deposit reads "Booking deposit" and the total "Due now" | `components/ly/shell/LyBagDrawer.vue`, `pages/basket/cart/StorefrontPageBasketCart.vue`, `components/ly/buy/ly-cart.ts` |
+| Order page | A booked visit: Selldone's four service-order stages in visit words (Request received, Confirmed, Visit in progress, Visit completed), each visit's reservation state, the visits with day, time and answers, the address only when the order carries one, then **Payments** (what was charged at booking and every bill from the clinic), the messages and Selldone's service tasks | `pages/basket/order/service/dashboard/StorefrontPageBasketOrderServiceDashboard.vue`, `components/ly/dx/DxOrderPayments.vue`, `pages/basket/order/StorefrontPageBasketOrder.vue`, `components/ly/order/od.ts` |
+| Account | "My visits" first: the designed order board reads the SERVICE orders (`ORDER_KIND`), `/user/orders/physical` opens it; each row shows its visits (specialist, day and time, reservation state) and "Booking deposit" when it is one | `components/kalio/account/kalio-account.ts`, `KalioOrdersBoard.vue`, `router/StorefrontRouter.ts` |
+| Read pages | Health guides (the blog) and Help (the FAQ) in the skin's words; About shows the shop's own text beside the about photo, then the specialties, how booking works and the specialist panel; Help, Terms and Privacy show an honest empty state until the shop writes them (no sample text about another kind of shop); Contact without a shop-hours card; 404 with the directory's search | `pages/official/about-us/`, `pages/faq/`, `components/ly/read/LyLegal.vue`, `pages/errors/404/`, `pages/official/contact-us/` |
+| Catalogue | Everything a customer sees as "the catalogue" is `/listing`: `catalogueRoute()` and `dealsRoute()` return it, a product listing address (a product category, `?search=`, a filter) is sent there (`pages/products/StorefrontPageProducts.vue`) | `components/kalio/kalio-catalog.ts` |
+
+## Home
+
+1. **dx-hero** (search): the listing's title as the eyebrow, the headline, the listing's own description, the
+   `hero-back` photo (live portraits of four specialists when the skin has no photo), and the search panel (name,
+   specialty, city) that opens the specialist search.
+2. **dx-specialties** (cards, tint band): every specialty with the faces of its first specialists; the columns
+   follow the live count (5, 4 or 3 across; two on tablets, the odd one full width).
+3. **dx-new** (row): the eight newest profiles as compact cards and a link to every specialist.
+4. **dx-how** (steps, tint band): three steps beside the `how` photo; the third follows the shop's checkout setting.
+5. **dx-guides** (posts): the newest health guides; hidden without posts.
+6. **dx-cta** (dark): "Are you a specialist?" on the family dark with the `parallax` photo, to the Contact page.
+
+## Booking deposit (1.1.1)
+
+The owner's model: the patient pays a deposit when booking and the rest at the clinic; the clinic can issue bills
+afterwards (the rest of the fee, extra services). On Selldone: the visit product's price (the vendor's offer) is
+what the cart charges; the specialist's visit fee stays on the listing item (`item.price`, `price_unit`); the
+clinic issues **service bills** on the order from the dashboard (`basket.bills`).
+
+- **Deposit mode is decided per visit**: the offer's price is lower than the profile's fee (same currency).
+  Otherwise everything is as in 1.1.0 (the full fee is charged at booking) and nothing extra is sent.
+- **Profile and booking box**: the head says "from $60 per visit" and "Deposit to book: $10"; the summary has
+  "Deposit to book $10, due now" and "At the clinic, from $50: the rest of the fee and any extra services, billed by
+  the clinic" (the rest is the fee less the deposit); the button reads "Book with a $10 deposit" and the note says
+  only the deposit is charged now. Search and home cards keep the visit fee.
+- **How deposit mode reaches the cart and the order**: the booking box knows both prices, so in deposit mode it
+  sends, next to the appointment, `preferences.dx_deposit = { fee, currency, unit, item }` (the fee the patient
+  saw, and the profile's listing item id). Selldone stores a line's preferences as sent (checked on this shop: the
+  note is on the line after a reload, and after changing the time). `dxDepositNote(line)` reads it and lets the
+  line's own price have the last word (a line whose price is no longer under that fee is not a deposit). The cart
+  line, the drawer, both receipts and the order page read the same note; the cart line and the order line show the
+  fee from it ("visit fee from $60 per visit"), never a guessed one.
+- **The visit's own page** (no listing item in its address): the page looks for the profile that points at the
+  product (the item named in `?from=`, which the profile's and the cart's links carry, else the listing's search by
+  the product's title; a candidate counts only when its own `meta.product_id` is this product) and uses that
+  profile's fee. When none is found, the note already on the visit's cart line is used; with neither, the amount
+  reads "due now to book", the box says the clinic bills any remaining fee, and no fee is named.
+- **Cart, drawer, checkout**: "Booking deposit" on the line and as the receipt's row, "Due now" as the total, one
+  line: "The clinic bills the rest of the visit and any extra services. Each bill appears on the visit's page." A
+  cart with both kinds says "Visits and booking deposits" and words the line for the deposit visits only. With no
+  payable way the box says the deposit cannot be paid online and that nothing was charged.
+- **Order page, Payments** (`DxOrderPayments.vue`, on the base's `LyOrderPay`): the first row is what was charged
+  at booking ("Booking deposit" when every line carries the note, else "Payment at booking") with the base's own
+  state, Pay now and the open payment's band; then each bill, oldest first: "Clinic bill n", its date, amount and
+  state. A paid bill reads "Paid" ("Paid online with <gateway>", or "Paid at the clinic" when the clinic recorded
+  it); a waiting bill offers **Pay online** when the shop has an online way to pay in the bill's currency (a cash
+  gateway is not one) and otherwise says "You pay this bill at the clinic."; as on Selldone's own order page the
+  earliest waiting bill is paid first. Pay online is Selldone's own bill payment (`ShowPaymentDialogBill` → the
+  platform's payment dialog → `POST …/basket/{id}/bills/{bill}/pay/{gateway}`), and the order is read again when
+  it ends. "Paid so far" and "Still to pay" are sums of the order's own amounts (shown only when every amount is in
+  the order's currency).
+- **An order (or a cart line) made before 1.1.1** has no note: its line shows the amount without "Booking deposit",
+  the first Payments row reads "Payment at booking", and the clinic's bills are listed all the same.
+- **Preview**: `shots/order-preview-visit.cjs` with `BILLS=1` draws a made-up order (a paid deposit, one waiting
+  bill, one bill the clinic recorded as paid) on the dev server; `ONLINE=1` adds a made-up online way to pay to the
+  test browser's copy of the shop, `DIALOG=1` presses Pay online, `AUDIT=1` checks the block's text contrast.
+
+## How a visit is confirmed, and the reservation's state (1.1.2)
+
+Selldone confirms a reservation of a capacity-tracked service **automatically** or after the seller's **manual
+review** (the product's `outputs.capacity.approval`), and from the moment checkout accepts the order each order line
+carries `service_reservation { status, approval, timezone, requested_start_at, requested_end_at, quantity }` with
+`status` `held`, `pending`, `confirmed` or `released`. Service orders have four stages: Review, Confirmation,
+Preparation, Delivered (`Basket.ServiceOrderStates`: `CheckQueue`, `OrderConfirm`, `PreparingOrder`, `ToCustomer`).
+The base had no words for any of this; they are `dx.rs.*` and `dx.od.*`, through `t()`. Helpers: `dxApproval`,
+`dxApprovalLine`, `dxCartApprovalNote`, `dxReservation`, `dxAllReleased` in `dx-data.ts`.
+
+- **Booking box** (profile, visit page): one line above the button, "Your time is confirmed as soon as the booking is
+  placed." (automatic) or "The clinic reviews the request and confirms the time." (manual). Nothing when the product
+  has no hourly capacity or names no approval.
+- **Cart**: the same line on each visit of the cart page; one line for the whole cart under the checkout's receipt
+  and in the drawer (a cart with both kinds says so).
+- **Order page, the steps**: the order's `delivery_state` among Selldone's four stages: Request received (while a
+  time waits for the clinic: "The clinic is reviewing your request."; while the order waits for its payment: "Your
+  time is held while the payment is pending.", and no step is tinted yet), Confirmed, Visit in progress, Visit
+  completed. Four across, two on a tablet, one on a phone.
+- **Order page, each visit**: under the day and time a pill with the reservation's state: "Time held, payment
+  pending", "Waiting for the clinic's confirmation", "Time confirmed" (the soft action tint), "Cancelled, time
+  released" (the error tint), and a short sentence for the first two.
+- **Cancelled**: a cancelled order, an order the clinic rejected (`basket.reject`), or one whose every reservation
+  was released shows no step as reached, a notice in the error tint saying which of the three it is, the title
+  band's "This booking was cancelled.", and no Pay now or Pay online. **Payments** still lists what was paid: a
+  payment that went through stays "Paid" with how and when, "Paid so far" counts it, and one line says the booking
+  was cancelled and to write to the clinic about a refund (the Layout does not know whether money was returned).
+- **"My visits"**: a row's tag follows the four stages (Request received, Confirmed, Visit in progress, Visit
+  completed, Waiting for payment, Cancelled, Not accepted; an order with every time released reads Cancelled). Under
+  it each visit: the specialist, the day and time, the reservation's pill; then "Booking deposit" (when every line
+  carries the deposit note), the booking's date and the amount. The visit lines come from the full order, which
+  the board already reads for each row it shows. The page's summary lines speak of visits ("3 visits are coming
+  up"), not of parcels on their way.
+- **Preview**: `shots/order-preview-states.cjs` draws made-up orders on the dev server: `CASES=review,confirmed,
+  progress,completed,cancelled,held,declined`, `LIST=1` for "My visits", `DARK=1`, `AUDIT=1`. `shots/dxshot.cjs`
+  has an `approval` step that makes the visit products the test browser reads say `manual` (the shop's visits are
+  all `automatic`).
+
+## A visit whose fee the clinic sets (1.1.7)
+
+Selldone's pricing mode of a product decides whether checkout charges anything: with `FIX` the product's price is
+charged (Doctorio's deposit, or the full fee); with any other mode (`AGREEMENT`, `ESTIMATION`, `BID`) the cart is
+sent as a **request**, nothing is charged, the order is created with price 0 and holds the time, and the clinic then
+sets the price on the order line (`service_item.price`). Seen on a real guest order of this shop (SS-24, 23 Dec
+2026). It is also the only way a shop without an online gateway can take a visit: Selldone does not offer a cash
+gateway for a service cart (`bill.can_cod` is false).
+
+- **One rule**: `dxIsAgreed(product)` (`dx-data.ts`): the product's `pricing` is set and is not `FIX`. Such a line
+  is never a deposit (`dxDepositNote` answers null), and the product's own price is never shown as an amount due.
+- **Profile and visit page head**: "from $75 per session", "No payment to book. The clinic confirms the fee after
+  your request and bills it."
+- **Booking box**: Fee "from $75, confirmed and billed by the clinic after your request", Due now "Nothing", the
+  button "Request this time". The fee the profile showed is kept with the line under the same key as a deposit's
+  note (`preferences.dx_deposit`), read back with `dxLineNote`.
+- **Drawer, cart, checkout**: the line says "Fee set by the clinic · visit fee from $75 per session" and has no
+  amount; the receipt is one row, "Due now $0.00" (the cart is a request whenever Selldone says so:
+  `BasketHelper.IsServiceAndNeedPricing`), with "The clinic confirms the fee after it accepts your request."; the
+  button is "Send booking request" and the line under it "Nothing is charged now."
+- **Order page**: while the clinic has not priced a line (`dxOrderAwaitsFee`: the order is `Reserved`, has no
+  payment, and an agreed line has no `service_item.price`) the headline is "Request sent. The clinic confirms the
+  fee.", the first step says the time is held and the fee will appear, the line shows "The clinic has not set the
+  fee yet" and no amount, and Payments has one row "Visit fee · Not set yet" with no Pay button. Once priced, the
+  row is "Visit fee · Not paid yet · $75.00 · To pay", with Pay now when the shop has an online way and "You pay
+  this at the clinic." when it has none.
+- **The time on a priced line**: Selldone writes the booked slot's start into `service_item.reserved_at` when the
+  clinic prices a line that holds a capacity reservation, and takes no other time for it (the same order). So
+  `dxClinicTime` shows "Time set by the clinic" only when that value is not the start of the hour booked; before
+  1.1.7 it showed for every shared hour.
+
+**The shop's state since 23 Dec 2026**: all 100 visits are on `pricing: AGREEMENT` (since 1.1.11 worded as "book now, pay the clinic") (their `price`, the former
+deposit, is unchanged), because the shop has no online gateway and a `FIX` visit cannot be checked out. A guest
+request for a visit that was a deposit visit until then (SS-35, Dr. Fiona MacLeod, 28 Dec) went through on the live
+site with 1.1.9. When an online gateway is connected, set the visits back to `FIX` (one
+`selldone_product_update` call per product, `pricing: "FIX"`); the list of products with their deposit prices is
+`../visits-pricing-before-agreement.json`. `scripts/prod-check.mjs` books `checks.product` in whichever mode it is
+in and prints "booking box in deposit or clinic-fee mode".
+
+### How a request is paid (1.1.10)
+
+Walked to the end on real guest requests from the clinic's side (SS-29 and SS-35, 23 Dec 2026): the clinic sets the
+fee on the line, issues a bill (`bill.create`), confirms it as paid in cash (`bill.payment.cash.completed`,
+`cash_usd`), then confirms, starts and completes the order. Selldone takes no payment of a request itself: its fee
+is collected with bills, and the order becomes `Payed` with its first paid bill, whatever the amount.
+
+- **One rule**: `dxOrderAgreed(basket)` (`dx-data.ts`): a line says it was booked as a request, or (an order from
+  before 1.1.10) Selldone holds no payment for the order while the clinic has priced a line or the order still has
+  no price.
+- **A request keeps its mode with the line**: `preferences.dx_deposit.mode = "agreed"`. Selldone reports an order
+  line's product pricing as it is now, so an order placed as a request would read as a deposit order after the shop
+  sets its visits back to `FIX`. On an order the kept mode decides (`dxLineAgreed`, `dxDepositNote(line, true)`);
+  in a cart only the product's pricing as it is now decides what checkout charges.
+- **Payments block**: the first row is the fee as a figure, never a payment: "Not set yet", "To pay" ("Set by the
+  clinic. Nothing was charged at booking."), "Partly paid" ("$40.00 still to pay") or "Paid" ("Collected by the
+  clinic's bills below."). "Paid so far" is the paid bills; "Still to pay" is the rest of the fee, or the waiting
+  bills when they ask for more. Before 1.1.10 a request paid through a bill counted twice ("Paid so far $150.00"
+  for a $75 fee). The first row has no Pay button (a request is paid through its bills).
+- **A bill the clinic confirmed as paid in cash** reads "Paid in cash at the clinic" (Selldone records it as a
+  payment with its cash gateway; before 1.1.10 the row said "Paid online with Cash payment").
+- **Headline** of a priced, unpaid request: "Your time is held. The clinic has set the fee."
+- **My visits**: while the paid bills are under the fee the row says "$20.00 of $60.00 paid".
+
+### Book now, pay the clinic: the words (1.1.11)
+
+The mechanism above is unchanged (Selldone still takes the cart as a request and the clinic prices and bills the
+order). The words changed, because the directories people know do not ask for a "request" with an open fee:
+booking is free, the time is confirmed at once, the fee is a known figure and it is paid to the practice (on the large doctor-booking platforms the patient books for free and pays the practice; an online payment or a
+deposit is the practice's option, usual for video visits). Read on their own help pages, 23 Dec 2026.
+
+| Where | Before (1.1.7 to 1.1.10) | Now |
+| --- | --- | --- |
+| Profile and visit page head | "No payment to book. The clinic confirms the fee after your request and bills it." | "No payment to book. You pay the clinic at your visit." |
+| Booking box | Fee "from $60, confirmed and billed by the clinic after your request"; "Request this time" | Fee "$60 · Pay at the clinic" ("Pay the clinic directly" once a video visit is chosen: `dxPayWhere`); "Book this time" |
+| Cart and drawer line | "Fee set by the clinic · visit fee from $60 per visit" | "Pay at the clinic · $60 per visit" |
+| Receipt (cart, checkout) | "Due now $0.00" | "To pay at your visit $60.00" (when every such line kept its fee), "Due now $0.00" |
+| Checkout | "You send a booking request…"; "Send booking request" | "You confirm the booking here. Nothing is charged now; you pay the clinic at your visit."; "Confirm booking" |
+| Order headline | "Request sent. The clinic confirms the fee." / "Your time is held. The clinic has set the fee." | "Thank you — your visit is booked. You pay the clinic at your visit." (while the clinic reviews a manual booking: "…the clinic is reviewing your request.") |
+| Order steps | "Request received · The clinic confirms the fee, and it appears here." | "Booking received · Your time is held. You pay the clinic at your visit." ("Request received" only while the clinic reviews it) |
+| Payments, before the clinic prices the order | "Visit fee · Not set yet", no amount | "Visit fee · $60.00 · Pay at the clinic" (the fee the visit was booked at: `dxLineExpected`), "Still to pay $60.00" |
+| Payments, priced and unpaid | "To pay" + "You pay this at the clinic." | "Pay at the clinic" ("To pay" when the shop has an online way to pay a bill) |
+| My visits | "Waiting for the clinic's fee · the clinic confirms the fee"; priced: "Waiting for payment · $75.00 to pay" | "Booked · pay at the clinic"; priced: "Booked · $75.00 · pay at the clinic" |
+| Home, How it works | "Confirm and pay to book" | "Confirm your booking": "You pay the clinic at your visit; where a clinic takes a payment or a deposit to book, you see the amount before you confirm." |
+
+Where the Layout still differs from those directories, and why: the clinic has to put the fee on each order and
+issue a bill for it (Selldone has no pay-at-the-venue way for a fixed-price visit: SELLDONE-MISSING-FEATURES.md), and
+a video visit cannot be prepaid until the shop has an online gateway.
+
+## The profile's question form (1.1.6)
+
+"Ask a question before you book" is the Layout's own form (`components/ly/dx/DxAsk.vue`): Selldone's
+`SStorefrontListingMessageForm` speaks of "the shop owner" and is written in English only, and a module is shared
+by every Layout. Same endpoint (`POST …/listing/items/{item}/messages`, body `name`, `tel`, `contact_email`,
+`subject`, `message`), the Layout's fields and words through `t()`, a line that the form is not for urgent
+medical help, errors inline. Selldone takes a message only from a signed-in account (a guest gets 401), so a
+signed-out visitor sees "Log in to send your question."
+
+## Search that suggests, and the closest matches (1.1.12)
+
+The directory's text search matches the words as they are typed, anywhere in a profile's name, specialty, clinic,
+place or long description: "tund" finds Tunde Adeyemi, "tunda" finds no one, "carter fam" finds no one although
+"carter" does. The hero's field and the search page's field also showed nothing until the form was sent. Reported by
+the owner with "tunda" on the home (23 Dec 2026).
+
+- **One lookup**: `dxSuggest(shop, q, limit, params)` (`dx-data.ts`). When the words find no one, shorter spellings
+  are asked together and the first that finds someone wins (`dxLooserTerms`: each word of several, longest first;
+  the word without its last letter or two; its first half; its first three letters). The answer names the
+  spelling the list is of (`term`) and whether it is what was typed (`exact`). `dxRankHits` puts the nearest
+  first (name, then specialty and clinic, then place), because the directory answers in its own order and "dent"
+  also finds a physiotherapist whose description says "independent".
+- **The field**: `DxSuggestInput.vue`, a combobox (WAI-ARIA 1.2) on the hero and on the search page. From two
+  letters, a moment after the last key: up to three specialties whose name holds the words, up to six specialists,
+  and "See every result for …". Up/Down move, Enter opens the chosen row (with none chosen the form is sent as
+  before), Escape closes the list and keeps the text. A looser list starts with "No exact match for “tunda”.
+  Closest matches:".
+- **The header's search** (it already suggested) uses the same lookup and says the same line.
+- **The search page**: when the words in the address find no one, the page lists the closest spelling's
+  specialists under "No exact match for “tunda”. These are the closest matches, for “tund”.", with the page's own
+  specialty, place and filters kept; "Show more" continues that list.
+- Not done: a slip in the first letters ("yunde") finds no one (the directory has no fuzzy search and every
+  spelling tried keeps the word's start); cities are not suggested (the Near field lists them).
+
+## One vendor per doctor, and the buyer test (1.1.13)
+
+**The shop (23 Dec 2026).** Until today one vendor (6273) held all 100 visit products. Each
+doctor is now a vendor of their own: 100 vendors (ids 6385 to 6484), the doctor's name and photo, status ACCEPTED,
+panel access on, all owned by the shop owner's user (his login opens each panel at
+`https://selldone.com/shuttle/vendors/<vendor_id>`). The marketplace has `multi: true`. Each vendor has one vendor
+product, for the doctor's own visit product, with the price values of the old one (raw price = the fee, price = the
+former deposit, quantity 1000). Vendor 6273 has no vendor product left; it stays, empty, because it holds the vendor
+orders placed before the change and a wallet balance. The lists before and after are in
+`../data/vendor-products-snapshot-2026-12-23.json`, `../data/vendor-products-after-2026-12-23.json`,
+`../data/vendors-after-2026-12-23.json` and `../data/vendor-migration/`. How it was done and what Selldone answered
+is in `../SELLDONE-MISSING-FEATURES.md`. The Layout needed no change for it: `DxBooking` already books the product's
+own vendor offer.
+
+**From Listio's buyer test and the kit base (commits 462ecbc and 82f818c).**
+
+| Point | Doctorio | What was done |
+| --- | --- | --- |
+| Sign-in sheet draws GitHub and LinkedIn | The code had both lines; the shop's `login_modes` has neither | Lines removed (462ecbc) |
+| Guest email empties between cart and checkout | Same code | `loadFromBasket()` after the reset; the email kept beside the cart id in `sessionStorage` |
+| Checkout errors do not name the problem | Same | "Add a valid email address", "Add a valid phone number"; the phone keeps digits and the usual marks |
+| Listing forgets sort and category | Not in the directory: `pages/listing` keeps the search, every filter, the place and the sort in the address | Base fix taken for `LyListing.vue` only |
+| Filter values sort as text | Not here: the directory draws the options in the order the listing's settings give | Nothing |
+| "No orders yet" above a list | Same code | Base fix taken |
+| Service order steps drawn twice | Not here: the visit page draws its own steps once | Nothing |
+| A booked hour with a − 1 + | Not here: a visit line has no quantity control | Nothing |
+| A line whose hour has passed | Same | `dxVisitPast()`: said on the cart line (with "Pick a new time"), in the receipt and in the drawer |
+| Search must read what the cards show | Checked with 16 words (specialty, name, city, clinic, visit type, language, typos): each finds its doctor | Nothing |
+| Long lists in steps | Already 12 at a time with "Show more" | A count of the matches when a search or a filter narrows the list ("6 specialists · Within 20 km of Austin, TX") |
+| Empty-result suggestions were first names | Not here: the empty state gives advice and "Clear filters", no names | Nothing |
+| Order page on a phone (9 px labels, empty map box) | Not here (measured at 320 and 375) | The booked hours no longer break before "AM" |
+| A stored default lost in the release build | Not here: the first open day shows on the live site | Nothing |
+| Tablet: a button as wide as the card, a stretched calendar | Same | The month and the rest of the box are two blocks: hours beside the month from 720 to 979 px, buttons capped at 340 px at the end of the row; the same cap for the cart's and the checkout's main button |
+| The discount code "lost" under the total | Same | A bordered sentence-case button under the order lines, above the totals |
+
+**Seen on the live domain (1.1.13, 23 Dec 2026).** Four bookings placed as a guest with made-up details: SS-46
+(Dr. Amanda Reeves, placed on 1.1.12 right after her vendor was made), SS-48 (the same doctor, video), SS-51 and SS-53
+(Dr. Charlotte Hayes). Each cart line and order carries the doctor's own vendor and vendor product, the fee is
+unchanged, and the vendor's order list holds that doctor's orders only (read through the Vendor API: the panel
+itself needs the owner's sign-in). The guest's email and phone stay after a move to the cart and back, a half-typed
+email and letters in the phone are named, the steps read Cart, Details, Confirm, the discount code is the button
+above the totals, a profile shows no doubled chip, the search line says "1 specialist · Results for “charlotte”".
+SS-48 stayed on the checkout under "Waiting..." after it was placed (once; see the Selldone report file); the two
+bookings after it moved to the order page at once.
+
+**Stripe in test mode (23 Dec 2026).** The owner connected Stripe (test keys). One visit, Dr. Arjun Mehta (product
+747646), is back on `pricing: FIX` (a $25 deposit of a $130 fee); the other 99 are still on AGREEMENT. Booked from
+the dev server and paid with Stripe's test card: order SS-55 (basket 33671), "Booking deposit · Paid with Stripe ·
+$25.00 · Paid · TEST" (`../shots/dev-1.1.13-stripe-test-deposit-paid-SS-55.jpg`). On the live domain the same visit
+shows "Deposit to book: $25" and the payment dialog offers "Online Payment · Stripe"; no card was entered there.
+
+**Found on Doctorio's own pages.** "Video visits" and "Video" stood side by side on a profile (a badge and a visit
+type): a visit type a badge already says is not drawn. The last checkout step of a booking with nothing to pay is
+"Confirm", not "Payment". The tab of My visits said "My orders". Four lines of small print were under 11 px (the
+footer's Theme label, Selldone's "Shop setting & GDPR" and "Powered by", the specialty above a cart line). A space
+was missing after "Choose “Visit type” to continue." in the release build.
+
+## What differs from Doctorio 1.0.2, and why
+
+| 1.0.2 (a stock storefront clone, three pages redesigned) | 1.1.0 | Why |
+| --- | --- | --- |
+| Selldone's default header, footer, phone menu, cart, checkout, order page, account, sign-in, blog, FAQ, contact, legal pages | Every page in one look, on the shared base | The owner's pipeline: every Layout is a skin of the base |
+| Fixed hex colours (`--dx-*`), a coral action colour on a green ink | The palette family from one seed; the action colour is the family's green | The base's "one colour family" rule (the footer's Theme row and dark mode must work everywhere). Coral is offered as a palette of its own |
+| A sub-navigation bar under Selldone's header | The base header carries the directory's links | One header |
+| "10 specialists" per specialty, "100 specialists", "See all 100 specialists", a result count | No counts; the search says what it is narrowed to in words | No numbers about the shop's size |
+| "No reviews yet" on every card | A rating only when a profile has real reviews | Honest data |
+| The cart showed Selldone's hour grid, an address map and shipment words; the vendor's name under every visit | Visits on cart, checkout and order lines; no address unless a home visit; the vendor's name only when lines come from different vendors | A visit is not a parcel; each doctor is a vendor of their own (since 23 Dec 2026), so the vendor's name is the doctor's and is not repeated under it |
+| The cart's own form was empty until a reload after booking | The saved answers are written to the store's cart line | The coordinator's live test |
+| Fonts loaded by the page code | The skin's fonts (one Google request, the base's loader) | Base rule |
+
+## What differs from Listio, and why
+
+| Listio | Doctorio | Why |
+| --- | --- | --- |
+| The catalogue is the product listing (`LyListing`, pro cards from products) | The catalogue is the listing module (`/listing`); the product listing is never a customer page | The shop's data model |
+| Home sections from products (hero with a pro card, needs, featured, how, week, spotlight, trust) | Home sections from the listing (hero and search, specialties, newest profiles, how, guides, specialist panel) | Same |
+| The pro page is the product page with Selldone's calendar (dates, then an hour) | The profile is a listing item with Doctorio's booking box; the visit's product page uses the same box | The tested 1.0.2 booking flow |
+| Checkout asks the phone, the service address and a job note | Phone and a note; the address only for a home visit | Clinic and video visits need no address |
+| Blue family, Space Grotesk over Inter, 16 px panels, the house mark | Green family, Bricolage Grotesque over Figtree, 14 px panels, the cross mark | The Doctorio look |
+
+Kept from Listio: the header and footer structure and their styles, the services cart rules in `ly-cart.ts`, the
+drawer and cart page edits, the title bands' type, the booking words merged into Selldone's i18n
+(`components/ly/dx/dx-words.ts`), `LyProductOverview.vue` for any product that is not a visit.
+
+## Known limits
+
+- The base's `modules/` copy is older than the service-capacity and listing-compare URL builders: the Layout
+  builds those two addresses itself on the XAPI host when the SDK has no builder (`dx-data.ts`, the compare page).
+- A visit's product does not name its profile and the listing has no lookup by product (the list endpoint returns
+  no `meta`): the visit's page finds the profile through the listing's search by the product's title and checks
+  the candidate's own `meta.product_id`. A visit whose title differs from its profile's is not found: its page then
+  names no fee ("due now to book") and links to the directory's search for the name.
+- Deposit mode on a cart or order line is what the booking kept with the line (`preferences.dx_deposit`); a line
+  added another way (not through the booking box) has no note and reads as a full-fee visit.
+- The Payments block and its bills: a request's bills were issued and confirmed as paid in cash on real orders
+  (1.1.10); a bill paid online, and a deposit order's bills, were only looked at with a made-up order (the shop has
+  no online gateway). Selldone keeps `dx_deposit` on the line when the cart becomes an order (seen on SS-29, SS-35).
+- The "Near" selector lists ten city centres written in `dx-data.ts` (the radius search needs a centre; kept from 1.0.2).
+- The base's Arabic words were not extended (the shop is English only); the `dx.*` words fall back to English.
+- The order page of a visit was looked at with a made-up order in the test browser (no order was placed).
+
+- `service_reservation`, the approval mode and the four stages were looked at with made-up orders and a made-up
+  `manual` product in the test browser: no order was placed, and every visit of the shop is `automatic`. The base's
+  `modules/` copy has no type or word for the reservation; the Layout reads the fields the platform documents.
+- The Layout does not know whether a cancelled booking's payment was returned; it lists the payment and points to
+  the messages.
+
+## Photos
+
+| Slot | File | Size | Used by |
+| --- | --- | --- | --- |
+| hero-back | `skins/doctorio/photos/hero-back.webp` | 2000 × 1250 | the home's hero |
+| about | `skins/doctorio/photos/about.webp` | 1200 × 800 | About |
+| how | `skins/doctorio/photos/how.webp` | 1200 × 1500 | "How booking works" (home, About) |
+| parallax | `skins/doctorio/photos/parallax.webp` | 2400 × 1100 | the specialist panel |
+
+Cropped with sharp from the coordinator's source photos (`photos-src/`). Portraits everywhere else are the
+profiles' own.
+
+## Checks
+
+<!-- CHECKS:START -->
+Fast checks on the dev server (13 Dec 2026, `new-shop-kits/fast-checks` with `scripts/fast-checks.config.mjs`, through `pw-lock.sh`; 1440, 1024, 820, 390 and the wide widths; light, dark, every palette and the custom colours; the run's pages are the directory's: home, a specialty, the search, the visit's product page, compare, health guides, About, Contact, Help, legal, 404, cart, account):
+
+| Check | Result |
+| --- | --- |
+| ring | TOTAL 0 (90 states) |
+| card-edge | TOTAL 0 (188 states) |
+| contrast | TOTAL 0 (588 states) |
+| shape | TOTAL 0 (173 states) |
+
+Run again for 1.1.1 on the dev server (13 Dec 2026, the deposit changes in place; the visit's product page of the run is a deposit visit): ring TOTAL 0 (90 states), card-edge TOTAL 0 (188), contrast TOTAL 0 (588), shape TOTAL 0 (173). The fast checks open an empty cart and no order, so the deposit states were also measured by the screenshot tools' own text-contrast audit (`shots/dxshot.cjs` `audit`, `shots/order-preview-visit.cjs` `AUDIT=1`; WCAG 4.5, 3 for large text): the profile and booking box with a time chosen, the cart, the checkout, the drawer, the visit's page (with and without a fee) and the order page's Payments block with bills, light and dark, 1440 and 390: no pair under the bar.
+
+Run again for 1.1.2 on the dev server (22 Dec 2026): ring TOTAL 0 (90 states), card-edge TOTAL 0 (188), contrast TOTAL 0 (588), shape TOTAL 0 (173). The states the fast checks cannot reach (they open an empty cart and no order) were measured by the screenshot tools' text-contrast audit, light and dark, 1440 and 390, no pair under the bar: the booking box, the cart, the checkout and the drawer with the confirmation line (automatic, and a made-up manual product), the order page in seven made-up states (`review`, `confirmed`, `progress`, `completed`, `cancelled`, `held`, `declined`) and "My visits" listing them.
+
+The first run (1.1.0) found the guides' cover with square corners inside its card (fixed) and four states that looked for the base listing's controls (`.fbtn`, `.pc-qv`, a "-category" link); the config now names the directory's own (`.dx-filters-toggle`, `/listing/...`). Not run: box, corner, circle, text-col, underline, i18n, currency, cart, the tablet probe and the checkout walk (`scripts/checkout-walk.mjs` still walks the base's delivery checkout and needs the visit flow before it is used).
+<!-- CHECKS:END -->
+
+## Releases
+
+| Version | Date | Layout | Deploy | What |
+| --- | --- | --- | --- | --- |
+| 1.0.0 – 1.0.2 | Dec 2026 | 66 | | The first Doctorio (a stock storefront clone, `../layout`) |
+| 1.1.0 | 13 Dec 2026 | 66 | 1009 | Doctorio rebuilt on the Layout base from Listio's code: every page designed |
+| 1.1.1 | 13 Dec 2026 | 66 | 1016 | Booking deposit now, the rest billed by the clinic: deposit wording from booking to checkout, Payments block with the clinic's bills on the visit page |
+| 1.1.2 | 22 Dec 2026 | 66 | 1066 | How a visit is confirmed (automatic or the clinic reviews) in the booking box and cart; the reservation state and Selldone four service stages on the visit page; My visits lists each visit |
+| 1.1.3 | 22 Dec 2026 | 66 | 1068 | The visit order page no longer shows Selldone's "Not pricing yet!" pill on the service row |
+| 1.1.4 | 22 Dec 2026 | 66 | 1069 | The Login button in the profile's message form shows its icon (the label looked off-centre) |
+| 1.1.5 | 22 Dec 2026 | 66 | 1070 | The visit order page drops Selldone's service row for plain appointments; a visit shows the time the clinic recorded when it differs from the hour booked |
+| 1.1.6 | 23 Dec 2026 | 66 | 1071 | The profile's question form is the Layout's own, in clinic words (Selldone's spoke of "the shop owner") |
+| 1.1.7 | 23 Dec 2026 | 66 | 1073 | A visit whose fee the clinic sets: a request with nothing charged, from the booking box to the order page |
+| 1.1.8 | 23 Dec 2026 | 66 | 1074 | My visits: a booking the clinic could not take reads Cancelled, a request without a fee reads "Waiting for the clinic's fee" |
+| 1.1.9 | 23 Dec 2026 | 66 | 1075 | My visits: the request row is recognised from Selldone's list record (it carries no order type) |
+| 1.1.10 | 23 Dec 2026 | 66 | 1082 | A request is paid through the clinic's bills: no double count, a cash bill reads as cash, the request keeps its mode with the line |
+| 1.1.11 | 23 Dec 2026 | 66 | 1083 | Book now, pay the clinic: the words of a visit booked without a payment; Selldone's corner notice takes the panel corner |
+| 1.1.12 | 23 Dec 2026 | 66 | 1084 | Search that suggests while typing and lists the closest matches when the words find no one; My visits says "you pay the clinic" |
+| 1.1.13 | 23 Dec 2026 | 66 | 1099 | Each doctor a vendor of their own (shop); from Listio's buyer test: sign-in methods, guest email kept, named checkout errors, a passed time said on the line, discount code button, booking box on tablets, count of matches, no doubled chips, Confirm step, small print at 11 px |
+
+- 1.1.0 (13 Dec 2026): deploy 1009, release 01M9PAJTTFQAJ2CXKPSGXCB3ZK; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.0.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.0; the domain's loading screen set from `scripts/loading/config.json` (mode custom, head 2427 B, body 586 B). The shop's default Layout (the myselldone address) was left at 1.0.2.
+- 1.1.1 (13 Dec 2026): deploy 1016, release 01M9Q0J6T67ZA1SVKK4Q6620Y6; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.1.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.1. Seen on a real order (SS-14): `preferences.dx_deposit` stays on the order line and the clinic's bill is listed.
+- 1.1.2 (22 Dec 2026): deploy 1066, release 01MAFT0MEXDN699XBD7CZ0R61X; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.2.log`; run with `PW=<kalio-marketplace playwright index.js>`, without it the production check cannot find Playwright from this folder and stops before the upload). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.2. Live: the visit page of product 747738 loads this release, shows "This hour is reserved for you as soon as the booking is placed." above "Book with a $10 deposit", no console errors. Real orders read the same day carry `service_reservation` (SS-14 `confirmed`, SS-5 `released` after its 48-hour cancellation). Not looked at live: the order page and My visits (signed-in pages), manual approval (no visit uses it).
+- 1.1.3 (22 Dec 2026): deploy 1068, release 01MAFY41536P790A0N2WYR1QRA; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.3.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.3. One change, in `style/doctorio.scss`: Selldone's stock service row at the bottom of the visit order page (`SShopServiceTasks` > `ServiceBillingItem`) shows an orange "Not pricing yet!" chip until the seller sets an agreed price on the line, also on a booking whose deposit is paid; the chip is hidden there (it is the row's only elevated chip), the Payments block above already says what was paid and that the clinic bills the rest. Seen on the dev server with made-up orders (`shots/order-preview-states.cjs`, cases confirmed and progress, 1440 and 390): the chip is gone, the row keeps the name and the "Appointment" label. Live: the site loads this release and its stylesheet carries the rule; no console errors on the visit page of product 747738. Not looked at: the order page on the live site (a signed-in page), and a line with an agreed price set by the clinic (Selldone's row then shows the price in the chip's place). Left as it is: in the Preparation stage Selldone's row opens and shows the patient an empty "Appointment" date field and a weekly hours grid, which repeats the Visits block.
+- 1.1.4 (22 Dec 2026): deploy 1069, release 01MAFYCZAK4SH27KCJGPEG400K; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.4.log`; the release script's own verify call timed out connecting to api.selldone.com after the upload was accepted, so the script ended with EXIT 1; the verify was run again by hand with the installed CLI, `$(npm root -g)/selldone-cli`, and its answer is at the end of the log). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.4. One change, in `style/doctorio-dir.scss`: in the profile's "Ask a question before you book" box, Selldone's message form shows a notice with a Login button; the rule that gives the notice's icons the notice's ink also coloured the icon inside the button, which made it the button's colour on the button (invisible), so "Login" looked pushed to the right. The button's icon now inherits the button's own colour. Live, profile 873, green and blue palettes: icon white on the button, 16 px each side of the content, no console errors.
+- 1.1.5 (22 Dec 2026): deploy 1070, release 01MAFZB064W70MQC79EH7JDGWN; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.5.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.5. The visit order page (`StorefrontPageBasketOrderServiceDashboard.vue`): Selldone's service row (`SShopServiceTasks`) is now given only the lines that have something of its own to show (`stockLines`: every line except a visit whose service type's form is `reserve` alone, read from `ServiceTypes`), and is not drawn when no line is left; for an appointment it repeated the visit's time and, in the Preparation stage, opened with an empty "Appointment" date field and a weekly hours grid. What that row alone showed, the time the seller records on the line (`service_item.reserved_at`), moved into the Visits line: `dxClinicTime` (`dx-data.ts`) writes it in the clinic's time zone as "Time set by the clinic · Fri, Dec 25 · 9:30 AM" when it is not exactly the hour booked (always when the hour is shared), not on a cancelled booking. Seen on the dev server with made-up orders (`shots/order-preview-states.cjs`, cases confirmed and progress, and progress with `CLINIC_TIME=1`, 1440 and 390): no row after the messages, the new line in place, the script's text-contrast audit of the page passes (45 texts). Live: the site loads this release and its stylesheet carries the new rule, no console errors on the visit page of product 747738. Not looked at: the order page on the live site (a signed-in page); a real order with a seller-set time (the value is parsed the way Selldone's own row parses it, `new Date(value)`); an order that mixes a visit with another service type.
+- 1.1.6 (23 Dec 2026): deploy 1071, release 01MAG44JW7FK3VJER1721GG3T1; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.6.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.6. The profile's question form (above). Before the upload the fast checks ran on the dev server: ring TOTAL 0 (90 states), card-edge TOTAL 0 (188), contrast TOTAL 0 (588), shape TOTAL 0 (173) (`../shots/checks-1.1.6/base.log`). Seen on the dev server: the signed-out box, the form with a made-up signed-in user (fields, the missing-field line, the error line after a send that Selldone refused with 401). Not seen: a message really sent (it needs a signed-in customer; the connector's own call is refused with 401 as well). Selldone's four demo blog posts (789737 to 789740) were deleted from the shop the same day; the health guides list the shop's own four posts.
+- 1.1.7 (23 Dec 2026): deploy 1073, release 01MAG51KRDZSAF17JMHZVF3DRK; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.7.log`; fast checks before it, the same four totals at 0, `../shots/checks-1.1.7/base.log`). Pinned on doctorio.selldone.shop (domain 1306) and set as the shop's default Layout (it was 1.0.2), both at exactly 1.1.7. A visit whose fee the clinic sets (above). **Walked on the live site as a guest, with real orders**: product 747736 (Brandon Scott) was switched to `pricing: AGREEMENT` for this and left so (every other visit is `FIX` with its deposit); the profile, the booking box, the cart and the checkout read as described; "Send booking request" created SS-29 (basket 33370, 29 Dec 12:00 America/Denver); its page read "Request sent. The clinic confirms the fee." with "Visit fee · Not set yet"; after the seller set the price through the API (`service_item.set`, 75) it read "Visit fee · Not paid yet · $75.00 · To pay · You pay this at the clinic.", with no "Time set by the clinic" line and no console error. The first test order, SS-24 (basket 33365, 30 Dec 18:00, placed on 1.1.5 and priced the same way), was then rejected by the seller: its page reads "This booking was cancelled." and "The clinic could not take this booking." Also seen live there: My visits lists both orders for the guest, and the order page has no Selldone service row. Not seen: an online payment of a fee (the shop has no online gateway), a mixed cart of a deposit visit and an agreed-fee visit, Arabic.
+- 1.1.8 (23 Dec 2026): deploy 1074, release 01MAG5P5QDG5R6NEB1MSHMK572; server verify true (log: `release-1.1.8.log`; fast checks before it, the four totals at 0, `../shots/checks-1.1.8/base.log`). Pinned on the domain and as the shop's default. My visits (`components/kalio/account/kalio-account.ts` `standing`, `KalioOrdersBoard.vue`, `components/ly/order/od.ts` `orderLine`): a rejected booking's row says "Cancelled" in place of an amount to pay and drops the reservation's chip (Selldone keeps the reservation `confirmed` for 48 hours after a rejection); a request whose fee is not set gets its own standing, `awaits-fee`. Live: the rejected row read right; the request row did not (next line).
+- 1.1.9 (23 Dec 2026): deploy 1075, release 01MAG612R36BKPAGA4ZECQQB7C; server verify true, `PROD-CHECK OK` (log: `release-1.1.9.log`; no fast-check run of its own, the change is one condition). Pinned on doctorio.selldone.shop (domain 1306) and as the shop's default, both at exactly 1.1.9. Selldone's order list (`…/basket/orders-SERVICE`) carries no `type` on a record, so 1.1.8's rule never matched; the list's own kind (`ORDER_KIND`) is used now. **Live, as the guest who booked**: My visits lists SS-32 (basket 33372, a request sent on 1.1.8 for 28 Dec 11:00 and left unpriced) as "Waiting for the clinic's fee · the clinic confirms the fee" with no amount, under Upcoming; SS-29 as "Waiting for payment · $75.00 to pay"; SS-24 as "Not accepted · Cancelled"; no console error. These three orders and product 747736's `AGREEMENT` pricing are left on the shop as the working example. Selldone's version list of Layout 66 shows the newest ten versions only (1.1.0 to 1.1.9); whether 1.0.x can still be pinned was not tried.
+
+## 1.1.2 release candidate (22 Dec 2026, not uploaded)
+
+How a visit is confirmed, the reservation's state, Selldone's four service-order stages, "My visits" (above). Built with `NO_UPLOAD=1 LAYOUT_ID=66 bash scripts/release.sh 1.1.2 desk` through `pw-lock.sh`: 274 files, `PROD-CHECK OK` (home, a specialty, a profile, the visit's product page, the health guides, a guide, the cart with one visit, where the booking box was in deposit mode and the cart line said "Booking deposit", and the checkout; the visit was taken out again), `zip matches dist`, `NO_UPLOAD: stopping before the upload` (log: `release-1.1.2-rc.log`; `dist.zip` is this build, 9.4 MB).
+
+## 1.1.1 release candidate (13 Dec 2026, not uploaded)
+
+Booking deposit (above). Built with `NO_UPLOAD=1 LAYOUT_ID=66 bash scripts/release.sh 1.1.1 desk` through `pw-lock.sh`: 274 files, `PROD-CHECK OK` (the built bundle through doctorio.selldone.shop's own HTML: home, a specialty, a profile, the visit's product page, the health guides, a guide, the cart with one visit and the checkout; the visit was taken out again), `zip matches dist`, `NO_UPLOAD: stopping before the upload` (log: `release-1.1.1-rc.log`; `dist.zip` is this build, 9.4 MB).
+
+`scripts/prod-check.mjs` now also follows the deposit: when the booking box of the walked visit is in deposit mode, its cart line must say "Booking deposit" (and must not when it is not); this build printed "booking box in deposit mode: yes; the cart line says "Booking deposit": yes". Its first run of this version failed on the check's own walk, not on the Layout: it took the first `/listing/` link on the home as the specialty, and the newest profiles had drawn before the specialties, so it opened a profile and then found no search to pick a profile from. The check now takes a link with one segment under `/listing`.
+
+## 1.1.0 release candidate (13 Dec 2026, not uploaded)
+
+Built with `NO_UPLOAD=1 LAYOUT_ID=66 bash scripts/release.sh 1.1.0 desk`: 274 files, `PROD-CHECK OK` (the built bundle through doctorio.selldone.shop's own HTML: home, a specialty, a profile, the visit's product page, the health guides, a guide, the cart with one visit and the checkout; the visit was taken out again), `zip matches dist`, `NO_UPLOAD: stopping before the upload` (log: `release-1.1.0-rc.log`; `dist.zip` is this build, 9.4 MB).

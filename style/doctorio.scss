@@ -1,0 +1,1566 @@
+/* ▆▆▆▆▆▆▆▆▆▆▆▆▆▆ Doctorio — the shell and the flow pages ▆▆▆▆▆▆▆▆▆▆▆▆▆▆
+   Started from the sister Layout's stylesheet (Listio): a white 70 px header with the cross mark and the wordmark on
+   the left, the family-dark footer, quiet title bands, sensible type on every width (Bricolage Grotesque over
+   Figtree from the skin), 14 px panels with a hairline, 10 px inner boxes and pills, a 1200 px frame with 24 px
+   gutters. Then Doctorio's own: a booked visit on cart and order lines, the order page of visits, Selldone's
+   compare bar. The directory itself (home, search, profile, booking box, compare) is style/doctorio-dir.scss.
+   Every colour is a family token (--ly-*), so the palettes, a custom colour and dark mode follow; radii are only
+   the panel, the inner box, a pill or a circle. New classes carry "dx-". Loaded last (StorefrontApp.vue). */
+
+:root {
+  --ly-wrap: 1200px;
+  --ly-gut: max(clamp(16px, 4vw, 24px), env(safe-area-inset-left));
+  --ly-hdr-h: 70px;
+  --ly-tb-h: 0px;
+  --ly-eb-weight: 600;
+  --ly-eb-size: 13px;
+  --ly-eb-track: 0;
+  --ly-btn-weight: 600;
+  --ly-btn-size: 15px;
+  --ly-btn-track: 0;
+  --dx-shadow: 0 12px 32px color-mix(in srgb, var(--ly-dark) 26%, transparent);
+}
+@media (max-width: 979px) {
+  :root {
+    --ly-hdr-h: 62px;
+  }
+}
+
+/* ───────── type and buttons ───────── */
+html .ly .btn {
+  text-transform: none;
+  letter-spacing: 0;
+  min-height: 44px;
+  padding: 10px 20px;
+}
+html .ly .btn.sm {
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+html .ly .eyebrow {
+  text-transform: none;
+  letter-spacing: 0;
+}
+html .ly .h2,
+.ly .dx-h2 {
+  font-family: var(--ly-serif);
+  font-weight: 700;
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: inherit;
+  margin: 0;
+  text-wrap: balance;
+}
+.ly .dx-h1 {
+  font-family: var(--ly-serif);
+  font-weight: 700;
+  font-size: clamp(28px, 4.4vw, 48px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  margin: 0;
+  text-wrap: balance;
+}
+.ly .dx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act);
+  color: var(--ly-act-on);
+  font: 600 14px/1.1 var(--ly-sans);
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ly .dx-btn:hover {
+  background: var(--ly-act-deep);
+  color: var(--ly-act-on);
+}
+.ly .dx-btn.-line {
+  background: var(--ly-paper);
+  color: var(--ly-ink);
+  box-shadow: inset 0 0 0 1px var(--ly-field-line);
+}
+.ly .dx-btn.-line:hover {
+  background: var(--ly-band);
+  color: var(--ly-ink);
+}
+.ly .dx-btn.-lg {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.ly .dx-btn.-on-dark {
+  background: var(--ly-dark-ink);
+  color: var(--ly-dark);
+}
+.ly .dx-btn.-on-dark:hover {
+  background: var(--ly-act-dk);
+  color: var(--ly-dark);
+}
+.ly .dx-btn.-line-dark {
+  background: transparent;
+  color: var(--ly-dark-ink);
+  box-shadow: inset 0 0 0 1px var(--ly-dark-muted);
+}
+.ly .dx-btn.-line-dark:hover {
+  background: transparent;
+  color: var(--ly-act-dk);
+  box-shadow: inset 0 0 0 1px var(--ly-act-dk);
+}
+.ly .dx-btn:focus-visible,
+.ly .dx-search-b:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ly-ring-in), inset 0 0 0 4px var(--ly-ring);
+}
+.ly .dx-pill {
+  align-self: flex-start;
+  display: inline-block;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ly-dark-ink) 12%, var(--ly-dark));
+  color: var(--ly-dark-ink);
+  font: 600 13px/1.3 var(--ly-sans);
+}
+
+/* ───────── the header: white, 70 px, the mark and the wordmark on the left ───────── */
+html .ly .hdr-in {
+  display: flex;
+  align-items: center;
+  gap: 8px 28px;
+  min-height: var(--ly-hdr-h);
+}
+html .ly .hdr .wm {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  justify-self: auto;
+  flex: 0 1 auto;
+}
+.ly .dx-mark {
+  display: none;
+}
+.ly .hdr .dx-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act);
+  color: var(--ly-act-on);
+}
+html .ly .hdr .wm-name {
+  font-size: clamp(19px, 2.2vw, 22px);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+html .ly .hdr .nav {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+html .ly .hdr .nav > ul {
+  gap: 0 clamp(14px, 2vw, 28px);
+}
+html .ly .hdr .nav-a {
+  padding: 12px 0;
+  font: 500 15px/1.2 var(--ly-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html .ly .hdr .tools {
+  margin-inline-start: auto;
+  gap: 4px;
+  flex: none;
+}
+html .ly .hdr .order {
+  margin-inline-start: 8px;
+  border-radius: var(--ly-r-in);
+}
+html .ly .hdr .dx-rg {
+  color: var(--ly-hdr-ink);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  font: 600 12px/1 var(--ly-sans);
+  letter-spacing: 0.02em;
+  min-height: 34px;
+  margin-inline: 4px;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+html .ly .hdr .dx-rg:hover,
+html .ly .hdr .dx-rg[aria-expanded="true"] {
+  color: var(--ly-act-text);
+}
+@media (max-width: 1120px) {
+  html .ly .hdr .dx-rg {
+    display: none;
+  }
+}
+@media (max-width: 979px) {
+  html .ly .hdr .menu-btn {
+    margin-inline-start: -10px;
+  }
+  html .ly .hdr .order {
+    display: none;
+  }
+  html .ly .hdr-in {
+    gap: 4px;
+  }
+  html .ly .hdr .tools {
+    margin-inline-end: -8px;
+  }
+  html .ly .hdr .dx-mark {
+    width: 32px;
+    height: 32px;
+  }
+}
+/* the Services menu: sans type, small heads */
+html .ly .dd .dd-h,
+html .ly .rgp .dd-h {
+  font: 600 13px/1.3 var(--ly-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ly-muted);
+}
+html .ly .dd-feat b {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+html .ly .dd .dd-th,
+html .ly .dd-th img {
+  border-radius: 50%;
+}
+html .ly .dd-th img,
+html .ly .cc-pl img,
+html .ly .pn-list .th img,
+html .ly .srch-list .th img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ───────── the footer: the family dark, four quiet columns ───────── */
+html .ly .ftr-in.dx-ftr {
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 36px 48px;
+  padding-block: clamp(32px, 4.7vw, 56px) 36px;
+}
+html .ly .ftr-wm {
+  font: 700 clamp(19px, 2.2vw, 22px) / 1.2 var(--ly-serif);
+  letter-spacing: -0.02em;
+}
+html .ly .ftr-line {
+  margin-top: 12px;
+  max-width: 300px;
+  font: 400 14px/1.6 var(--ly-sans);
+  color: var(--ly-dark-muted);
+}
+html .ly .ftr-col h3 {
+  font: 600 13px/1.3 var(--ly-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ly-dark-ink);
+  margin-bottom: 10px;
+}
+html .ly .ftr-l {
+  gap: 0;
+  font-size: 14px;
+}
+html .ly .ftr-l a {
+  display: inline-block;
+  padding: 7px 0;
+}
+html .ly .ftr-bot {
+  font: 400 13px/1.4 var(--ly-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (max-width: 900px) {
+  html .ly .ftr-in.dx-ftr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  html .ly .dx-ftr .ftr-brand {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  html .ly .ftr-in.dx-ftr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 20px;
+  }
+}
+
+/* ───────── the pro's page (product): the profile on the left, the booking box on the right ───────── */
+html .ly.ly-pd {
+  background: var(--ly-band);
+}
+html .ly-pd .pt.slim {
+  background: transparent;
+  text-align: start;
+  padding-block: 22px 0;
+  border: 0;
+}
+html .ly-pd .pt.slim .pt-in {
+  align-items: flex-start;
+}
+html .ly-pd .pt .art {
+  display: none;
+}
+.ly .dx-box {
+  background: var(--ly-paper);
+  border-radius: var(--ly-r-pn);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  padding: clamp(18px, 3vw, 26px);
+  color: var(--ly-ink);
+}
+.ly .dx-pd {
+  padding-block: 18px clamp(32px, 5vw, 56px);
+}
+.ly .dx-pd-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  gap: 24px;
+  align-items: start;
+}
+.ly .dx-pd-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ly .dx-pd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 22px;
+}
+.ly .dx-pd-av {
+  flex: none;
+  width: 120px;
+  height: 120px;
+  border-radius: var(--ly-r-pn);
+  overflow: hidden;
+  background: var(--ly-plate);
+}
+.ly .dx-pd-av img,
+.ly .dx-pd-work img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  display: block;
+}
+.ly .dx-pd-id {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ly .dx-pd-cat {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+  font: 600 13px/1.3 var(--ly-sans);
+}
+.ly .dx-pd-cat:hover {
+  color: var(--ly-ink);
+}
+html .ly .dx-pd-h {
+  margin: 0;
+  font: 700 clamp(24px, 3.4vw, 34px) / 1.12 var(--ly-serif);
+  letter-spacing: -0.02em;
+  color: var(--ly-ink);
+}
+.ly .dx-pd-line {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ly-ink);
+}
+.ly .dx-pd-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-pd-facts li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-band);
+  font-size: 12px;
+  color: var(--ly-muted);
+}
+.ly .dx-pd-facts b {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ly-ink);
+}
+.ly .dx-pd-rv {
+  font-size: 14px;
+  color: var(--ly-act-text);
+}
+.ly .dx-pd-t {
+  margin: 0 0 10px;
+  font: 600 clamp(18px, 2vw, 21px) / 1.3 var(--ly-sans);
+  color: var(--ly-ink);
+}
+.ly .dx-pd-about p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--ly-ink);
+}
+.ly .dx-pd-work {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-pd-work.n1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ly .dx-pd-work.n2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ly .dx-pd-work.n3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ly .dx-pd-work li {
+  height: 170px;
+  border-radius: var(--ly-r-pn);
+  overflow: hidden;
+  background: var(--ly-plate);
+}
+.ly .dx-pd-work.n1 li {
+  height: clamp(200px, 26vw, 300px);
+}
+.ly .dx-pd-work img {
+  object-position: 50% 50%;
+}
+.ly .dx-svc-g {
+  display: flex;
+  flex-direction: column;
+}
+.ly .dx-svc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+  padding: 14px 0;
+  border-top: 1px solid var(--ly-line);
+  text-align: start;
+  color: var(--ly-ink);
+}
+.ly .dx-svc-n {
+  flex: 1 1 200px;
+  font: 600 16px/1.35 var(--ly-sans);
+}
+.ly .dx-svc-p {
+  font: 700 19px/1.2 var(--ly-serif);
+}
+.ly .dx-svc-b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-field-line);
+  font: 600 14px/1 var(--ly-sans);
+}
+.ly .dx-svc:hover .dx-svc-b {
+  color: var(--ly-act-text);
+}
+.ly .dx-svc[aria-checked="true"] .dx-svc-b {
+  background: var(--ly-act);
+  color: var(--ly-act-on);
+  box-shadow: none;
+}
+.ly .dx-svc:focus-visible {
+  border-radius: var(--ly-r-in);
+  box-shadow: inset 0 0 0 2px var(--ly-act-text);
+}
+.ly .dx-svc.-out {
+  opacity: 0.55;
+}
+
+/* the details (About, Details, Reviews) as one more box of the left column */
+html .ly .dx-pd-main .pd-tabs {
+  padding: clamp(18px, 3vw, 26px);
+  background: var(--ly-paper);
+  border-radius: var(--ly-r-pn);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  --ly-bg: var(--ly-paper);
+}
+html .ly .dx-pd-main .pd-tabs > .wrap {
+  padding-inline: 0;
+  max-width: none;
+}
+html .ly .dx-pd-main .tl {
+  justify-content: flex-start;
+  margin-bottom: 20px;
+}
+html .ly .dx-pd-main .tl-b {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font: 600 14px/1.2 var(--ly-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html .ly .dx-pd-main .tp {
+  max-width: none;
+}
+html .ly .dx-pd-main .pd-desc {
+  display: block;
+}
+html .ly .dx-pd-main .pd-lead {
+  font: 400 16px/1.6 var(--ly-sans);
+  margin-bottom: 14px;
+}
+html .ly .dx-pd-main .pd-sub {
+  margin: 0 0 12px;
+  font: 600 17px/1.3 var(--ly-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ly-ink);
+}
+html .ly .dx-pd-main .pros {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px;
+}
+html .ly .dx-pd-main .ly-pd-article {
+  max-width: none;
+  margin: 18px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--ly-line);
+  font-size: 16px;
+  line-height: 1.65;
+}
+html .ly .dx-pd-main .ly-pd-article :is(h2, h3) {
+  font: 600 18px/1.3 var(--ly-sans);
+  letter-spacing: 0;
+}
+
+/* the booking box */
+html .ly .dx-pd-book {
+  position: sticky;
+  top: calc(var(--ly-hdr-h) + 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  padding: 22px;
+  scroll-margin-top: calc(var(--ly-hdr-h) + 16px);
+}
+.ly .dx-book-hd .dx-pd-t {
+  margin: 0;
+}
+.ly .dx-book-sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--ly-muted);
+}
+.ly .dx-book-sel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-band);
+  font: 600 13px/1.3 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-book-sel b {
+  font-size: 16px;
+  color: var(--ly-ink);
+}
+.ly .dx-book-form:empty {
+  display: none;
+}
+.ly .dx-book-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ly-line);
+  font-size: 15px;
+}
+.ly .dx-book-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--ly-muted);
+}
+.ly .dx-book-row .money {
+  color: var(--ly-ink);
+}
+.ly .dx-book-row.-total {
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--ly-ink);
+}
+html .ly .dx-book-row .pd-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font: 700 22px/1.2 var(--ly-serif);
+}
+html .ly .dx-book-row .pd-price .now {
+  font-size: 22px;
+}
+html .ly .dx-book-row .pd-price .was {
+  font-size: 15px;
+  font-weight: 400;
+}
+html .ly .dx-book-acts {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+}
+html .ly .dx-book-acts .pd-add {
+  width: 100%;
+}
+.ly .dx-book-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ly-muted);
+}
+.ly .dx-book-note .i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ly-act-text);
+}
+html .ly .dx-pd-book .pd-stock {
+  margin: 0;
+}
+.ly .dx-more-hd {
+  margin-bottom: 20px;
+}
+html .ly-pd .sec-s.more {
+  padding-block: 0 clamp(40px, 6vw, 72px);
+}
+@media (max-width: 979px) {
+  .ly .dx-pd-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .ly .dx-pd-book {
+    position: static;
+  }
+  .ly .dx-pd-work {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .ly .dx-pd-av {
+    width: 88px;
+    height: 88px;
+  }
+  .ly .dx-pd-head {
+    gap: 14px;
+    align-items: flex-start;
+  }
+  .ly .dx-pd-work li {
+    height: 120px;
+  }
+  .ly .dx-svc-b {
+    min-width: 84px;
+  }
+}
+
+/* Selldone's booking form in the booking box: its own title and help in the box's type, the visit's hours as two
+   quiet tiles, the two date fields in one bordered row; the calendar-language flag is not needed (one language) */
+html .ly .dx-book-form .pt-2 {
+  padding-top: 0 !important;
+}
+html .ly .dx-book-form p.font-weight-bold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px !important;
+  font: 600 13px/1.3 var(--ly-sans);
+  color: var(--ly-muted);
+}
+html .ly .dx-book-form p.font-weight-bold .v-icon {
+  display: none;
+}
+html .ly .dx-book-form .text-subtitle-2.mb-1 {
+  margin: 0 0 10px !important;
+  font: 400 14px/1.5 var(--ly-sans) !important;
+  letter-spacing: 0 !important;
+  color: var(--ly-muted);
+}
+html .ly .dx-book-form .border-between {
+  gap: 8px;
+  margin: 0 0 10px !important;
+}
+html .ly .dx-book-form .border-between > .p-2:has(.fi) {
+  display: none;
+}
+html .ly .dx-book-form .border-between > .flex-grow-1 {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 12px !important;
+  border: 0 !important;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-band);
+  text-align: start;
+  font-size: 15px;
+  color: var(--ly-ink);
+}
+html .ly .dx-book-form .border-between .text-subtitle-2 {
+  font: 600 12px/1.3 var(--ly-sans) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: var(--ly-muted) !important;
+}
+html .ly .dx-book-form .v-sheet {
+  padding: 0 !important;
+  border-radius: var(--ly-r-in) !important;
+  background: var(--ly-field);
+  box-shadow: inset 0 0 0 1px var(--ly-field-line);
+}
+html .ly .dx-book-form .v-sheet > .mx-3 {
+  margin: 8px 0 !important;
+  border-color: var(--ly-line) !important;
+}
+html .ly .dx-book-form .v-sheet .v-field {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ly-ink);
+  --v-field-padding-start: 12px;
+  --v-field-padding-end: 8px;
+}
+html .ly .dx-book-form .v-sheet .v-field-label {
+  font-size: 13px;
+  color: var(--ly-muted);
+  opacity: 1;
+}
+html .ly .dx-book-form .v-sheet .v-field__input {
+  font-size: 15px;
+  cursor: pointer;
+}
+html .ly .dx-book-form .v-sheet .v-field__append-inner .v-icon {
+  font-size: 18px;
+  color: var(--ly-act-text);
+  opacity: 1;
+}
+/* Selldone's buy button fills the box */
+html .ly .dx-book-acts .widget-buttons {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html .ly .dx-book-acts .ly-sd-buy {
+  margin-top: 0 !important;
+}
+html .ly .dx-book-acts .s--shop-buy-button {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 52px;
+  margin: 0 !important;
+  border-radius: var(--ly-r-in) !important;
+  font: 600 16px/1 var(--ly-sans) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+}
+/* the two date fields one under the other, so the whole date reads */
+html .ly .dx-book-form .v-sheet {
+  flex-direction: column;
+}
+html .ly .dx-book-form .v-sheet > .mx-3 {
+  margin: 0 12px !important;
+  border-width: 1px 0 0 !important;
+}
+
+/* ───────── every page's title band: sensible type, no line art ───────── */
+html .ly .pt .art {
+  display: none;
+}
+html .ly .pt {
+  padding-block: clamp(24px, 3.4vw, 40px);
+}
+html .ly .pt.slim {
+  padding-block: 16px;
+}
+html .ly .pt .pt-h,
+html .ly .pt.compact .pt-h {
+  font: 700 clamp(26px, 3.8vw, 38px) / 1.1 var(--ly-serif);
+  letter-spacing: -0.03em;
+}
+html .ly .pt .pt-l {
+  font-size: 15px;
+  line-height: 1.55;
+}
+html .ly .crumbs ol {
+  font: 400 14px/1.5 var(--ly-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html .ly .sec-hd .h2,
+html .ly .h2 {
+  font-size: clamp(22px, 3vw, 32px);
+}
+/* the checkout's step pills and section heads in the same quiet type */
+html .ly .steps .st,
+html .ly .steps a,
+html .ly .steps span {
+  letter-spacing: 0;
+  text-transform: none;
+}
+html .ly .co-h {
+  font: 700 clamp(19px, 2.2vw, 22px) / 1.25 var(--ly-serif);
+  letter-spacing: -0.02em;
+}
+html .ly .qlink {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 14px;
+}
+.ly .dx-dw-s,
+.ly .dx-cr-s {
+  display: block;
+  color: var(--ly-ink);
+}
+
+/* phone and tablet: the booking box comes right after the services, before the long details */
+@media (max-width: 979px) {
+  .ly .dx-pd-in {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .ly .dx-pd-main {
+    display: contents;
+  }
+  .ly .dx-pd-main > .pd-tabs {
+    order: 5;
+  }
+  html .ly .dx-pd-book {
+    order: 4;
+  }
+}
+
+/* shape: the photo wrappers have no ground of their own (their card clips them); the pill stays down to the phone menu */
+.ly .dx-cat-ph,
+.ly .dx-person-ph,
+.ly .dx-spot-ph {
+  background: transparent;
+}
+@media (max-width: 1120px) and (min-width: 980px) {
+  html .ly .hdr .dx-rg {
+    display: inline-flex;
+  }
+  html .ly .hdr .order {
+    display: none;
+  }
+  html .ly .hdr .nav > ul {
+    gap: 0 14px;
+  }
+}
+/* three compact cards never fall 2 + 1 */
+@media (max-width: 1020px) {
+  .ly .dx-week-g {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ───────── a booked visit on the cart's lines (the drawer, the cart, the receipt) ───────── */
+.ly .dx-dw-s b {
+  font-weight: 700;
+  color: var(--ly-soft-ink);
+}
+.ly .dx-dw-rm {
+  width: 36px;
+  height: 36px;
+  color: var(--ly-muted);
+}
+.ly .dx-dw-rm:hover {
+  color: var(--ly-err);
+}
+.ly .cr .dx-cr-s {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ly-soft-ink);
+  font-size: 15px;
+}
+.ly .cr .dx-cr-s .i {
+  width: 17px;
+  height: 17px;
+}
+.ly .cr .dx-cr-a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--ly-ink);
+}
+.ly .cr .dx-cr-a > span {
+  color: var(--ly-muted);
+}
+.ly .cr .dx-cr-a > span::after {
+  content: ":";
+}
+.ly .cr .dx-cr-ch {
+  justify-self: start;
+  margin-top: 4px;
+}
+/* a visit has no count: the line's total sits where the stepper was */
+.ly .cr.dx-cr-visit .cr-q:empty {
+  display: none;
+}
+
+/* ───────── the order page of booked visits ───────── */
+.ly .dx-order {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+/* Selldone's four service-order stages: four across (the mark above the words), two on a tablet, one on a phone */
+.ly .dx-od-steps ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-od-steps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 12px;
+  align-content: start;
+  padding: 14px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-band);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  color: var(--ly-muted);
+}
+.ly .dx-od-dot {
+  margin-bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ly-plate);
+  color: var(--ly-muted);
+}
+.ly .dx-od-steps li b {
+  font: 700 16px/1.3 var(--ly-sans);
+}
+.ly .dx-od-steps li small {
+  font: 400 13.5px/1.4 var(--ly-sans);
+}
+/* the stage the order is at while nothing is reached yet (it waits for its payment) */
+.ly .dx-od-steps li[aria-current="step"]:not(.-done) {
+  color: var(--ly-ink);
+}
+.ly .dx-od-steps li[aria-current="step"]:not(.-done) .dx-od-dot {
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+@media (max-width: 860px) {
+  .ly .dx-od-steps ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ly .dx-od-steps li.-done {
+  background: var(--ly-act-soft);
+  box-shadow: none;
+  color: var(--ly-soft-ink);
+}
+.ly .dx-od-steps li.-done .dx-od-dot {
+  background: var(--ly-act);
+  color: var(--ly-act-on);
+}
+.ly .dx-od-steps .dx-warn {
+  margin-top: 12px;
+}
+.ly .dx-od-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.ly .dx-od-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-od-line {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--ly-line);
+}
+.ly .dx-od-line:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+.ly .dx-od-ph {
+  width: 72px;
+  aspect-ratio: 7 / 8;
+  border-radius: var(--ly-r-in);
+  overflow: hidden;
+  background: var(--ly-plate);
+}
+.ly .dx-od-ph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ly .dx-od-tx {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+.ly .dx-od-n {
+  font: 700 18px/1.25 var(--ly-serif);
+  letter-spacing: -0.01em;
+  color: var(--ly-ink);
+  text-decoration: none;
+}
+.ly .dx-od-n:hover {
+  color: var(--ly-act-text);
+}
+.ly .dx-od-when {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 15.5px/1.4 var(--ly-sans);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-od-when .i {
+  width: 17px;
+  height: 17px;
+}
+.ly .dx-od-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+  font: 400 14.5px/1.45 var(--ly-sans);
+}
+.ly .dx-od-kv dt {
+  color: var(--ly-muted);
+}
+.ly .dx-od-kv dd {
+  margin: 0;
+  color: var(--ly-ink);
+}
+.ly .dx-od-p {
+  font: 700 17px/1.3 var(--ly-sans);
+  color: var(--ly-ink);
+}
+@media (max-width: 640px) {
+  .ly .dx-od-steps ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ly .dx-od-steps li {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .ly .dx-od-dot {
+    grid-row: span 2;
+    margin-bottom: 0;
+  }
+  .ly .dx-od-steps li small {
+    grid-column: 2;
+  }
+  .ly .dx-od-line {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .ly .dx-od-ph {
+    width: 56px;
+  }
+  .ly .dx-od-p {
+    grid-column: 2;
+  }
+}
+.ly .dx-od-wrap {
+  max-width: 920px;
+}
+.ly.ly-order:has(.dx-order) {
+  background: var(--ly-band);
+}
+
+/* the app's own ground under a short page is the Layout's paper, never the shop theme's colour */
+html .v-application:has(.ly-hdrwrap),
+html .v-application:has(.ly-hdrwrap) > .v-application__wrap {
+  background: var(--ly-paper) !important;
+}
+
+/* ───────── Selldone's compare bar (the specialists chosen to compare) in the Layout's look ───────── */
+html .sld-compare-bar {
+  font-family: var(--ly-sans) !important;
+  color: var(--ly-ink) !important;
+}
+html .sld-compare-bar .sld-compare-panel {
+  background: var(--ly-paper) !important;
+  border: 0 !important;
+  border-top: 1px solid var(--ly-line) !important;
+  box-shadow: none !important;
+}
+html .sld-compare-bar .sld-title {
+  font: 700 16px/1.3 var(--ly-serif) !important;
+  color: var(--ly-ink) !important;
+}
+html .sld-compare-bar .sld-count {
+  background: var(--ly-act-soft) !important;
+  color: var(--ly-soft-ink) !important;
+  border-radius: 999px !important;
+}
+html .sld-compare-bar .sld-tile {
+  background: var(--ly-band) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--ly-line) !important;
+  border-radius: var(--ly-r-in) !important;
+}
+html .sld-compare-bar .sld-name {
+  font: 700 15px/1.3 var(--ly-sans) !important;
+  color: var(--ly-ink) !important;
+}
+html .sld-compare-bar .sld-sub,
+html .sld-compare-bar .sld-cat,
+html .sld-compare-bar .sld-price {
+  font-family: var(--ly-sans) !important;
+  color: var(--ly-muted) !important;
+}
+html .sld-compare-bar .sld-thumb {
+  border-radius: 50% !important;
+  background: var(--ly-plate) !important;
+}
+html .sld-compare-bar .sld-remove {
+  border-radius: 50% !important;
+  background: var(--ly-plate) !important;
+  color: var(--ly-ink) !important;
+}
+html .sld-compare-bar .v-btn {
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font: 600 14px/1.1 var(--ly-sans) !important;
+}
+html .sld-compare-bar .sld-btn--compare {
+  background: var(--ly-act) !important;
+  color: var(--ly-act-on) !important;
+}
+html .sld-compare-bar .v-btn--variant-text {
+  color: var(--ly-act-text) !important;
+}
+/* the header's link of the page a visitor is on (the search and its profiles, the guides and a guide) */
+html .ly .hdr .nav-a.dx-on {
+  color: var(--ly-act-text);
+}
+html .sld-compare-bar .sld-compare-panel {
+  backdrop-filter: none !important;
+  padding: 12px max(var(--ly-gut), calc((100% - var(--ly-wrap)) / 2 + var(--ly-gut))) !important;
+  align-items: center !important;
+}
+html .sld-compare-bar .sld-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+html .sld-compare-bar .sld-btn--compare.v-btn--disabled {
+  opacity: 0.5 !important;
+}
+html .sld-compare-bar .sld-btn--compare .v-btn__overlay,
+html .sld-compare-bar .v-btn .v-btn__underlay {
+  display: none !important;
+}
+html .sld-compare-bar .sld-star {
+  color: var(--ly-ink) !important;
+}
+html .sld-compare-bar .sld-view {
+  min-height: 28px !important;
+  padding-inline: 8px !important;
+  font-size: 13px !important;
+}
+.ly .cr.dx-cr-visit .cr-pl {
+  align-self: start;
+}
+/* a visit's picture is a portrait: it fills its frame (the base sets a product on a plate) */
+html .ly .cr.dx-cr-visit .cr-pl img,
+html .ly .dw-list .th img,
+html .ly .rc-l .rc-th img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+/* the visit order page: the base's cards on the page's band are white with a hairline; the chat names no shop hours */
+.ly .dx-order .od-c,
+.ly .dx-order .chat {
+  background: var(--ly-paper);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  border-radius: var(--ly-r-pn);
+}
+.ly .dx-order .chat-hd small {
+  display: none;
+}
+.ly .dx-order .dx-od-tasks {
+  margin: 0 !important;
+}
+/* (the box itself is Selldone's light "widget": in the dark theme its words were light on that light ground) */
+.ly .dx-order .dx-od-tasks.widget,
+.ly .dx-order .dx-od-tasks .v-expansion-panel,
+.ly .dx-order .dx-od-tasks .v-card,
+.ly .dx-order .dx-od-tasks .widget-box {
+  background: var(--ly-paper) !important;
+  color: var(--ly-ink) !important;
+  border-radius: var(--ly-r-pn) !important;
+  box-shadow: inset 0 0 0 1px var(--ly-line) !important;
+}
+/* Selldone's row shows an orange "Not pricing yet!" pill until the seller sets an agreed price on the line. On a
+   visit the money is in the Payments block above (what was paid at booking, then the clinic's bills), so the pill
+   read as something unfinished on a paid booking. It is the row's only elevated chip; the agreed price, once the
+   clinic sets it, still shows in its place. (1.1.3) */
+.ly .dx-order .dx-od-tasks .v-chip.v-chip--variant-elevated {
+  display: none !important;
+}
+
+/* ───────── booking deposit (1.1.1): the cart's lines, the drawer, the receipt ───────── */
+.ly .cr .dx-cr-dep b,
+.ly .dx-od-dep b,
+.ly .dx-od-set b {
+  font-weight: 700;
+  color: var(--ly-soft-ink);
+}
+.ly .dx-dw-dep,
+.ly .rc-l .dx-rc-dep {
+  font-weight: 700;
+  color: var(--ly-soft-ink);
+}
+.ly .dx-dw-note {
+  margin: 0;
+  font: 400 13.5px/1.45 var(--ly-sans);
+  color: var(--ly-muted);
+}
+
+/* ───────── the Payments block of a visit's order page: the booking payment, then the clinic's bills ───────── */
+.ly .dx-pays {
+  display: grid;
+  gap: 12px;
+}
+.ly .dx-pays .dx-t {
+  margin: 0;
+}
+.ly .dx-pay-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ly .dx-pay-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--ly-line);
+}
+.ly .dx-pay-row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.ly .dx-pay-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ly-plate);
+  color: var(--ly-muted);
+}
+.ly .dx-pay-ic .i {
+  width: 19px;
+  height: 19px;
+}
+.ly .dx-pay-row.-ok .dx-pay-ic {
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-pay-tx {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ly .dx-pay-tx b {
+  font: 700 16px/1.3 var(--ly-sans);
+  color: var(--ly-ink);
+}
+.ly .dx-pay-tx small {
+  font: 400 14px/1.45 var(--ly-sans);
+  color: var(--ly-muted);
+}
+.ly .dx-pay-am {
+  font: 700 17px/1.3 var(--ly-sans);
+  color: var(--ly-ink);
+  white-space: nowrap;
+}
+.ly .dx-pay-row.-off .dx-pay-am {
+  color: var(--ly-muted);
+}
+.ly .dx-pay-st {
+  justify-self: end;
+  min-width: 64px;
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ly-plate);
+  color: var(--ly-ink);
+  font: 700 13px/1.3 var(--ly-sans);
+  white-space: nowrap;
+}
+.ly .dx-pay-st.-ok {
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-pay-st.-off {
+  color: var(--ly-muted);
+}
+.ly .dx-pay-acts {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+.ly .dx-pay-acts .dx-textbtn {
+  margin-inline: 0;
+}
+/* the open payment's band sits under its row; the row's own pill already says Paid / To pay */
+.ly .dx-pay-row > .ly-pay-host {
+  grid-column: 1 / -1;
+}
+.ly .dx-pay-row > .ly-pay-host:not(:has(.ly-pay-band, .ly-pay-chip.test)),
+.ly .dx-pay-row > .ly-pay-host .ly-pay-chip:not(.test) {
+  display: none;
+}
+.ly .dx-pay-sum {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-band);
+  box-shadow: inset 0 0 0 1px var(--ly-line);
+  font: 400 15px/1.4 var(--ly-sans);
+}
+.ly .dx-pay-sum > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ly .dx-pay-sum dt {
+  color: var(--ly-muted);
+}
+.ly .dx-pay-sum dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ly-ink);
+}
+@media (max-width: 640px) {
+  .ly .dx-pay-row {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .ly .dx-pay-ic {
+    width: 36px;
+    height: 36px;
+  }
+  .ly .dx-pay-st {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .ly .dx-pay-acts {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ───────── 1.1.2: how a visit is confirmed, and the reservation's own state ───────── */
+.ly .dx-od-off {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 700;
+}
+.ly .dx-od-off .i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+.ly .dx-od-when.-off {
+  color: var(--ly-muted);
+}
+/* the reservation's state: a pill in the Layout's tones (confirmed on the soft action tint, cancelled on the error tint) */
+.ly .dx-rs {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ly-plate);
+  color: var(--ly-ink);
+  font: 700 13px/1.3 var(--ly-sans);
+}
+.ly .dx-rs .i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ly .dx-rs.-ok {
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-rs.-off {
+  background: var(--ly-err-soft);
+  color: var(--ly-err);
+}
+.ly .cr .dx-cr-how {
+  color: var(--ly-muted);
+}
+/* "My visits": each visit of a booking under its row's first line */
+.ly .ol .dx-ol-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--ly-ink);
+}
+.ly .ol .dx-ol-v .dx-ol-n {
+  font-weight: 700;
+}
+.ly .ol .dx-ol-v .dx-rs {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.ly .ol .dx-ol-dep {
+  font-weight: 700;
+  color: var(--ly-soft-ink);
+}
+
+/* Selldone's own notice (the error or success note at the page's corner, UNotificationSide) keeps a 24px corner of
+   its own: the Layout's panel corner instead (found by the kit's shape check, 1.1.11). */
+html .s--notifications-notify {
+  border-radius: var(--ly-r-pn, 14px);
+}
+
+/* A cart line whose booked time has already started (1.1.13): said on the line, in the receipt and in the drawer,
+   because Selldone only refuses it at submit with a toast that names no line. */
+.ly .cr .dx-cr-past,
+.ly .rc-l .dx-rc-past,
+.ly .dx-dw-past {
+  color: var(--ly-err);
+  font-weight: 600;
+}
+.ly .cr .dx-cr-past a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Checkout receipt (1.1.13, from Listio's 1.0.16): the discount code is a plain, clear button under the order lines
+   (Selldone draws small blue capitals), and when open: the field first, then confirm and close. */
+html .ly .dx-code {
+  margin: 14px 0 0;
+}
+html .ly .dx-code .discount-code-row > .v-btn:not(.v-btn--icon) {
+  min-height: 44px;
+  margin: 0 !important;
+  padding: 10px 16px !important;
+  border: 1px solid var(--ly-field-line, var(--ly-line)) !important;
+  border-radius: var(--ly-r-in, 10px) !important;
+  background: var(--ly-paper) !important;
+  color: var(--ly-ink) !important;
+  font: 600 14px/1.2 var(--ly-sans) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html .ly .dx-code .discount-code-row > .v-btn:not(.v-btn--icon):hover {
+  border-color: var(--ly-act) !important;
+  color: var(--ly-act) !important;
+}
+html .ly .dx-code .discount-code-row > .v-btn:not(.v-btn--icon) .v-icon {
+  margin-inline: 0 10px !important;
+  font-size: 14px !important;
+  color: var(--ly-act) !important;
+}
+html .ly .dx-code .discount-code-row {
+  max-width: 460px;
+  gap: 8px;
+}
+html .ly .dx-code .discount-code-row > .v-input {
+  order: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 !important;
+}
+html .ly .dx-code .discount-code-row > .v-btn--icon {
+  order: 1;
+  flex: none;
+  margin: 0 !important;
+}
+html .ly .dx-code .discount-code-row > .v-btn--icon.v-btn--variant-text {
+  order: 2;
+}
+/* cart and checkout in one column (tablet): the main button keeps a button's size at the end of the row */
+@media (min-width: 640px) and (max-width: 979px) {
+  html .ly :is(.cart-sum, .co-sum) .btn.block {
+    width: 100%;
+    max-width: 340px;
+    margin-inline-start: auto;
+  }
+}
+
+/* Small print under 11 px (buyer test, 23 Dec 2026): the footer's Theme label, Selldone's "Shop setting & GDPR"
+   button and its "Powered by" line (8.4 px), and the specialty above a cart line. */
+html .ly .ftr .ts-row__label,
+html .ly .cr .pc-c {
+  font-size: 11px;
+}
+html .ly .ftr .fb-in .v-btn .v-btn__content > span,
+html .ly .ftr .fb-in .v-btn .v-btn__content > small {
+  font-size: 11px !important;
+}

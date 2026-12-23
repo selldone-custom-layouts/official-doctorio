@@ -1,0 +1,385 @@
+{
+  "$schema": "../../skin.schema.json",
+  "name": "doctorio",
+  "package": "doctorio-care-directory",
+  "title": "Doctorio Care Directory",
+  "description": "A calm, clear Layout for a directory of doctors, dentists, therapists and veterinarians with appointment booking, built on Selldone's listing module. The home opens with a search by name, specialty and city beside real portraits, then every specialty as a card, the newest profiles, how booking works and the health guides. The specialist search has filters from the shop's own settings (specialty, distance, gender, language, visit type, state) and shows each specialist's next open time from the live calendar. A profile shows the portrait, the story, services, details, location and hours beside a booking box: a month calendar, the open hours of the day, the clinic's own visit form and a summary. A visit goes to the cart with its day, time, visit type and reason; the cart, checkout and order page speak of visits, never of delivery, and ask an address only for a home visit. Account pages put My visits first. One colour family from the chosen hue (Green by default; Teal, Blue, Coral or Plum, or any colour), light with a dark mode, Bricolage Grotesque over Figtree, 14 px panels, 10 px inner boxes and pills. Live data only, honest empty states.",
+  "summary": "A medical directory Layout on Selldone's listing module: search specialists by specialty, city and filters, see the next open time, and book a visit from a calendar with the clinic's own visit form. Cart, checkout and orders speak of visits. Light and dark.",
+  "tagline": "A calm, clear storefront for finding a specialist and booking a visit online.",
+  "kind": "Marketplace · directory · appointments",
+  "tags": [
+    "directory",
+    "appointments",
+    "healthcare",
+    "listing",
+    "marketplace",
+    "light",
+    "dark"
+  ],
+  "shop": {
+    "name": "Doctorio",
+    "id": 16227,
+    "xapi": "doctoriom6",
+    "domain": "doctorio.selldone.shop",
+    "currency": "USD",
+    "country": "US",
+    "language": "en"
+  },
+  "github": {
+    "org": "selldone-custom-layouts",
+    "repo": "official-doctorio",
+    "topics": [
+      "selldone",
+      "selldone-layout",
+      "storefront",
+      "vue",
+      "directory",
+      "appointments"
+    ]
+  },
+  "dev": {
+    "port": 9330
+  },
+  "checks": {
+    "product": "747738",
+    "product2": "747644",
+    "category": "/listing/dentists",
+    "search": "dentist",
+    "article": "/blog",
+    "compare": "p747738_p747644",
+    "i18nIgnore": "Find a specialist|Help|Health guides",
+    "phoneMenu": 979,
+    "walkAdd": ".dx-book-go"
+  },
+  "palettes": {
+    "brand": "green",
+    "mode": "light",
+    "list": [
+      {
+        "id": "green",
+        "name": "Green",
+        "seed": "#17745a"
+      },
+      {
+        "id": "teal",
+        "name": "Teal",
+        "seed": "#0c7f8f"
+      },
+      {
+        "id": "blue",
+        "name": "Blue",
+        "seed": "#2563c9"
+      },
+      {
+        "id": "coral",
+        "name": "Coral",
+        "seed": "#dd4f27"
+      },
+      {
+        "id": "plum",
+        "name": "Plum",
+        "seed": "#8a3f7a"
+      }
+    ],
+    "showcaseShops": [
+      {
+        "id": 16227,
+        "name": "doctoriom6"
+      }
+    ]
+  },
+  "fonts": {
+    "display": {
+      "family": "Bricolage Grotesque",
+      "google": "Bricolage+Grotesque:opsz,wght@12..96,600..800",
+      "stack": "\"Bricolage Grotesque\", \"Noto Sans Arabic\", system-ui, -apple-system, \"Segoe UI\", sans-serif"
+    },
+    "text": {
+      "family": "Figtree",
+      "google": "Figtree:wght@400..800",
+      "stack": "\"Figtree\", \"Noto Sans Arabic\", system-ui, -apple-system, \"Segoe UI\", sans-serif"
+    },
+    "headingWeight": 700
+  },
+  "shape": {
+    "panel": 14,
+    "inner": 10
+  },
+  "wordmark": {
+    "case": "first",
+    "italic": false,
+    "dot": false,
+    "sub": "none",
+    "font": "display",
+    "weight": 800,
+    "tracking": "-.02em",
+    "size": 27
+  },
+  "basket": {
+    "one": "cart",
+    "many": "carts"
+  },
+  "home": [
+    {
+      "section": "dx-hero",
+      "variant": "search"
+    },
+    {
+      "section": "dx-specialties",
+      "variant": "cards",
+      "band": true
+    },
+    {
+      "section": "dx-new",
+      "variant": "row"
+    },
+    {
+      "section": "dx-how",
+      "variant": "steps",
+      "band": true
+    },
+    {
+      "section": "dx-guides",
+      "variant": "posts"
+    },
+    {
+      "section": "dx-cta",
+      "variant": "dark"
+    }
+  ],
+  "photos": {
+    "hero-back": {
+      "size": [
+        2000,
+        1250
+      ],
+      "art": "none",
+      "note": "a patient talking with two clinicians at a bright desk"
+    },
+    "about": {
+      "size": [
+        1200,
+        800
+      ],
+      "art": "whisk",
+      "note": "a doctor and a patient looking at a tablet together"
+    },
+    "how": {
+      "size": [
+        1200,
+        1500
+      ],
+      "art": "cupcake",
+      "note": "a clinician in scrubs holding a folder"
+    },
+    "parallax": {
+      "size": [
+        2400,
+        1100
+      ],
+      "art": "none",
+      "note": "a doctor on a home visit"
+    },
+    "collections": {
+      "size": [
+        1400,
+        1050
+      ],
+      "pattern": "col-<slug of the category title>"
+    }
+  },
+  "loading": {
+    "art": "whisk"
+  },
+  "splash": {
+    "art": "whisk"
+  },
+  "words": {
+    "en": {
+      "ly.bag.emptyP": "Find a specialist, choose a day and a time, and your visit shows here.",
+      "ly.bag.full": "Visits",
+      "account.pageTitle.orders": "My visits",
+      "ly.bag.often": "Specialists to book",
+      "ly.co.bagLead": "Check the day, the time and the visit details, then check out.",
+      "ly.co.emptyP": "Find a specialist, choose a day and a time, and your visit shows here.",
+      "ly.co.continue": "Find a specialist",
+      "ly.co.full": "Visits",
+      "ly.co.yourOrder": "Your booking",
+      "ly.co.forUpdates": "For the booking’s updates. Checkout does not need an account.",
+      "ly.co.forUpdatesUser": "For the booking’s updates.",
+      "ly.co.addTo": "Add {list} to book.",
+      "ly.co.placeOrder": "Book and pay",
+      "ly.co.signInToOrder": "Sign in to book.",
+      "ly.co.noPayT": "Online payment is not available right now",
+      "ly.co.noPayP": "The visit cannot be booked until a way to pay for visits is added. Your cart is kept.",
+      "ly.co.contactShop": "Contact us",
+      "ly.co.oftenEyebrow": "From other specialties",
+      "ly.co.orStart": "Or start with a specialty",
+      "ly.co.comeToCounter": "Choose a time for the visit",
+      "basket.pay.noGateways": "Online payment for visits is not available yet. Please check back soon.",
+      "basket.pay.cannotPay": "This cart cannot be paid yet.",
+      "basket.who.signInToOrder": "Sign in to book.",
+      "basket.toast.submittedTitle": "Booking sent",
+      "basket.toast.submittedText": "Your booking has been sent. The clinic confirms it and sends the bill.",
+      "ly.pay.cod": "Pay at the visit",
+      "ly.hdr.shop": "Specialties",
+      "ly.hdr.collections": "Browse by specialty",
+      "ly.hdr.orderNow": "Find care",
+      "ly.hdr.searchLabel": "Search specialists",
+      "ly.hdr.searchPh0": "Search by name, specialty or clinic",
+      "ly.hdr.noMatch": "No specialist matches “{q}”. Try another word.",
+      "ly.ftr.shop": "Specialties",
+      "ly.acc.orders": "My visits",
+      "ly.acc.titleOrders": "My visits",
+      "ly.acc.noOrders": "No visits yet",
+      "ly.acc.noOrdersP": "When you book a visit, it appears here with its day, time and progress.",
+      "ly.acc.startShopping": "Find a specialist",
+      "ly.acc.helloP": "Your visits and your details in one place.",
+      "ly.acc.helpP": "Booking, changing a visit, deposits and the clinic’s bills",
+      "ly.acc.guest": "Booking as a guest",
+      "ly.acc.guestNote": "Visits booked on this device",
+      "ly.acc.deviceP": "No visits on this device yet. Sign in to see the visits on your account.",
+      "ly.acc.loadFailed": "Your visits did not load",
+      "ly.acc.loading": "Loading your visits",
+      "ly.acc.older": "Show older visits",
+      "ly.acc.showAll": "Show all visits",
+      "ly.acc.orderCode": "Booking {code}",
+      "ly.acc.lastOrder": "Last booking · {code}",
+      "ly.acc.viewOrder": "View the booking",
+      "ly.acc.buyAgain": "Book again",
+      "ly.acc.anItem": "A visit",
+      "ly.acc.leaveP": "Your account here and its details are removed. Your bookings stay with the clinics.",
+      "bakini.k.account.none": "No visits yet. Find a specialist and book your first one.",
+      "bakini.k.orders.products": "Visits",
+      "ly.lg.why": "Sign in to see your visits and your details.",
+      "ly.lg.backShop": "Back to the directory",
+      "ly.od.title": "Booking {code}",
+      "ly.od.titleNone": "Your booking",
+      "ly.od.orderWord": "Booking",
+      "ly.od.yourOrders": "My visits",
+      "ly.od.loading": "Loading the booking",
+      "ly.od.missingT": "We can’t open this booking",
+      "ly.od.missingUser": "It isn’t in your account. The link may be wrong, or the booking belongs to someone else.",
+      "ly.od.missingGuest": "If you booked it, sign in to see it, or open the link in your booking email on the device you booked from.",
+      "ly.od.leadPlaced": "Thank you — your visit is booked.",
+      "ly.od.leadBaking": "Thank you — the clinic has confirmed your visit.",
+      "ly.od.leadReady": "Thank you — your visit is confirmed.",
+      "ly.od.leadWay": "Thank you — your visit is confirmed.",
+      "ly.od.leadDone": "Thank you — we hope the visit went well.",
+      "ly.od.leadOff": "This booking was cancelled.",
+      "ly.od.placed": "Booked {date}.",
+      "ly.od.chatHello": "Questions about this visit? Write here and we answer in this chat.",
+      "ly.od.chatPlaced": "Booked · {date}",
+      "ly.od.chatPlacedNoDate": "Booked",
+      "ly.od.offP": "Nothing more will happen with it. Write to us if you have a question.",
+      "ly.od.payAtCounter": "You pay at the visit.",
+      "ly.od.payOnDelivery": "Pay at the visit",
+      "order.pageTitle": "Booking {code}",
+      "order.chat.empty": "No messages yet. Ask about the visit, the time, or anything else in this booking.",
+      "order.chat.lede": "Questions about this booking go straight to {shop}.",
+      "order.chat.starter.whenReady": "What time should I arrive?",
+      "order.chat.starter.someoneElse": "Someone will come with me",
+      "order.chat.starter.again": "Can I book again?",
+      "order.chat.shopBadge": "Clinic",
+      "order.chat.theShop": "the clinic",
+      "order.pay.nothing": "Nothing to pay for this booking.",
+      "order.pay.expiredNote": "{gateway} · {amount}. Message us below to pay another way.",
+      "order.pay.bankChecking": "Your receipt is in. We are checking the transfer.",
+      "order.receipt.items": "Visits ({n})",
+      "ly.rd.journal": "Health guides",
+      "bakini.n.rd.journal": "Health guides",
+      "ly.rd.jrTitle": "Health guides",
+      "ly.rd.journalOf": "{shop} health guides",
+      "ly.rd.jrLede": "Plain guides to common health questions, and to booking and preparing for a visit.",
+      "ly.rd.noMatchP": "Try another word, or browse every guide.",
+      "ly.rd.noPostsP": "No guides have been published yet.",
+      "ly.rd.notes": "Health guides from Doctorio.",
+      "ly.rd.notesAt": "Health guides from Doctorio.",
+      "ly.rd.backJournal": "Back to the health guides",
+      "ly.rd.backShop": "Back to the directory",
+      "ly.rd.moreH": "More health guides",
+      "ly.rd.searchJournal": "Search the guides",
+      "ly.rd.loading": "Loading the guides",
+      "ly.rd.goneP": "The link may be old, or the guide has moved. Every other guide is in the health guides.",
+      "ly.rd.onlySummary": "Only this guide’s summary is published for now.",
+      "ly.rd.shopPost": "Find a specialist",
+      "ly.rd.faq": "Help",
+      "ly.rd.faqT": "Help",
+      "ly.rd.faqLead": "Booking a visit, changing or cancelling it, visit types, booking deposits and the clinic’s bills.",
+      "ly.rd.beforeOrder": "Before you book",
+      "ly.rd.plainAnswers": "Plain answers from Doctorio",
+      "ly.rd.ctLede": "Call or write — we answer every message.",
+      "ly.rd.writeTo": "Write to us",
+      "ly.rd.sentP": "We reply at the email you gave.",
+      "ly.rd.fMessagePh": "A question about booking, a visit you made, or listing your practice…",
+      "ly.rd.qPickup": "Booking a visit",
+      "ly.rd.qDelivery": "Changing a visit",
+      "ly.rd.qWindows": "Visit types",
+      "ly.rd.qCod": "Payment",
+      "ly.rd.qAllergens": "Listing a practice",
+      "ly.rd.visit": "Office",
+      "ly.sample.default": "Sample text — Doctorio has not written this page yet",
+      "ly.nf.h": "This page is not in the directory",
+      "ly.nf.p": "The link may be old, or the page has moved. Search for a specialist, or start again from the home page.",
+      "ly.nf.search": "Search specialists",
+      "ly.nf.ph": "Search by name, specialty or clinic",
+      "ly.cmp.title": "Compare visits",
+      "ly.cmp.lead": "Side by side, from each visit’s own details. Rows that match are folded into one line.",
+      "ly.cmp.emptyP": "Choose two or more visits to see them side by side.",
+      "ly.cmp.addOne": "Add a visit",
+      "ly.cmp.find": "Find a specialist",
+      "ly.cmp.noPick": "No visit matches “{q}”.",
+      "ly.cmp.upTo": "Up to four",
+      "bakini.k.compare.browse": "Find a specialist",
+      "bakini.k.compare.searchProducts": "Search specialists…",
+      "ly.card.inStock": "Available",
+      "region.note": "Prices everywhere change at once: profiles, cart and checkout.",
+      "address.field.nameHint": "Your name",
+      "ly.rd.termsLead": "How booking a visit through {shop} works, in plain words.",
+      "ly.rd.privLead": "What {shop} keeps about a booking, and why.",
+      "orders.status.delivered": "Visit completed",
+      "orders.status.onTheWay": "Confirmed",
+      "orders.status.beingPrepared": "Visit in progress",
+      "orders.status.confirmed": "Confirmed",
+      "orders.status.withShop": "Booking received",
+      "orders.status.notAccepted": "Not accepted",
+      "orders.status.cancelled": "Cancelled",
+      "orders.status.waitingForPayment": "Waiting for payment",
+      "orders.filter.onTheWay": "Upcoming",
+      "orders.filter.delivered": "Done",
+      "orders.headline.accepted": "The clinic has confirmed the visit",
+      "orders.headline.cancelled": "This booking was cancelled",
+      "orders.headline.delivered": "The visit has taken place",
+      "orders.headline.onItsWay": "The visit is confirmed",
+      "orders.headline.packing": "The visit is in progress",
+      "orders.headline.pay": "Pay to keep this booking",
+      "orders.headline.reached": "The visit took place {when}",
+      "orders.headline.rejected": "The clinic could not take this booking",
+      "orders.headline.waiting": "Waiting for the clinic to confirm it",
+      "orders.kind.service": "Visits",
+      "orders.kind.orders": "Visits",
+      "account.section.orders": "My visits",
+      "orders.line.count.one": "{n} booking",
+      "orders.line.count.other": "{n} bookings",
+      "orders.line.moving.one": "{orders} · {n} upcoming",
+      "orders.line.moving.other": "{orders} · {n} upcoming",
+      "account.summary.movingLead.one": "One visit is coming up",
+      "account.summary.movingLead.other": "{n} visits are coming up",
+      "account.summary.moving.one": "One visit is coming up.",
+      "account.summary.moving.other": "{n} visits are coming up.",
+      "account.summary.paying.one": "One booking is waiting for payment.",
+      "account.summary.paying.other": "{n} bookings are waiting for payment.",
+      "account.summary.allDelivered": "Your visits have taken place.",
+      "account.summary.default": "Your visits, payments and details in one place.",
+      "account.summary.guest": "The visits booked on this device.",
+      "orders.items.one": "{n} visit",
+      "orders.items.other": "{n} visits",
+      "orders.subline.itemsFrom.one": "{n} visit from {names}",
+      "orders.subline.itemsFrom.other": "{n} visits from {names}",
+      "order.chat.starter.when": "What time should I arrive?",
+      "order.chat.starter.change": "Can I move the visit to another time?",
+      "order.chat.starter.door": "How should I prepare for the visit?",
+      "order.chat.starter.why": "Why was it cancelled?"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "Doctorio Care Directory",
+  "shop": "Doctorio",
+  "kind": "Marketplace · directory · appointments",
+  "summary": "A medical directory Layout on Selldone's listing module: search specialists by specialty, city and filters, see the next open time, and book a visit from a calendar with the clinic's own visit form. Cart, checkout and orders speak of visits. Light and dark.",
+  "live": "https://doctorio.selldone.shop",
+  "cover": "docs/screenshots/cover.jpg",
+  "screenshots": [
+    "docs/screenshots/desktop-home.jpg",
+    "docs/screenshots/desktop-category.jpg",
+    "docs/screenshots/desktop-product.jpg",
+    "docs/screenshots/desktop-cart.jpg",
+    "docs/screenshots/phone-home.jpg",
+    "docs/screenshots/phone-category.jpg",
+    "docs/screenshots/phone-product.jpg",
+    "docs/screenshots/phone-cart.jpg"
+  ],
+  "tags": [
+    "directory",
+    "appointments",
+    "healthcare",
+    "listing",
+    "marketplace",
+    "light",
+    "dark"
+  ],
+  "package": "doctorio-care-directory",
+  "base": "selldone/storefront",
+  "status": "draft"
+}
