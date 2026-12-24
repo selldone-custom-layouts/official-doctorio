@@ -37,6 +37,7 @@
 - **one shape language**: circles for round things, 14 px panels and photos, 10 px inner parts; square only where a band meets the window's edge; focus rings inside the box, one per control;
 - real portraits: every specialist's photo is the profile's own; the Layout has four photo slots (the hero, About, How booking works, the specialist panel), and without its hero photo the hero shows live portraits of specialists;
 - flat buttons, hover changes the colour only, no line under any word or icon;
+- a **panel for specialists** at `/panel`: a doctor signs in with their Selldone vendor account and sees the day hour by hour, confirms, starts and completes a visit, declines with a reason, keeps notes, and follows the wallet and the profile. It is a face on Selldone's Vendor API and draws only what that API has;
 - light by default, with the other mode in the same family; a **Theme** row in the footer on the showcase shop: Green, Teal, Blue, Coral, Plum, a **Custom colour** and Light / Dark;
 - it says **cart**; the base's words (header, cart, checkout, account, pages) are in English and Arabic (right to left), and the directory's own words (search, profile, booking, the visit page) are in English only for now.
 
@@ -134,6 +135,7 @@ Leave `LAYOUT_ID` out on the first upload; use the id printed after it from then
 | Header, cart drawer, footer, splash | [`components/ly/shell/`](components/ly/shell/) |
 | Home and its sections | [`components/ly/home/`](components/ly/home/) (`LyHome.vue`, `sections.json`, `sections/dx/`) |
 | The directory: data, search, profile, booking box, compare, the visit's page, the visit order page | [`components/ly/dx/`](components/ly/dx/) (`dx-data.ts`, `DxBooking.vue`, `DxDoctorCard.vue`, `DxSuggestInput.vue`, `DxAsk.vue`, `DxOrderPayments.vue`), [`pages/listing/`](pages/listing/), `pages/product/StorefrontPageProduct.vue`, `pages/basket/order/service/`, `style/doctorio.scss`, `style/doctorio-dir.scss` |
+| The specialist panel (`/panel`): the Vendor API calls, the sign-in, the pages | [`pages/panel/`](pages/panel/), [`components/ly/dx/panel/`](components/ly/dx/panel/), [`style/doctorio-panel.scss`](style/doctorio-panel.scss) |
 | Words (English and Arabic) | [`components/kalio/i18n/ly.en.ts`](components/kalio/i18n/ly.en.ts), [`ly.ar.ts`](components/kalio/i18n/ly.ar.ts); the skin's own words in `skin.json` "words" |
 | Release notes, Layout id, checks of each version | [`LAYOUT.md`](LAYOUT.md) |
 | The base this Layout is a skin of | [`BASE.md`](BASE.md) |

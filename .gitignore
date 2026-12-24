@@ -32,3 +32,6 @@ yarn-error.log*
 
 # Release logs stay on disk: they carry local paths and the uploading account
 /release-*.log
+
+# Saved Vendor API answers for the specialist panel's dev demo (?demo=<vendor id>); they hold test orders
+/dev-fixtures/

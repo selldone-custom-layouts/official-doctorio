@@ -265,6 +265,9 @@ const StorefrontPageListingItem = () => import("../pages/listing/item/Storefront
 
 const StorefrontPageListingCompare = () => import("../pages/listing/compare/StorefrontPageListingCompare.vue");
 
+/* Doctorio: the specialist panel (a vendor's own panel on Selldone's Vendor API), in its own chunk */
+const StorefrontPagePanel = () => import("../pages/panel/StorefrontPagePanel.vue");
+
 
 
 
@@ -1046,6 +1049,19 @@ const routes: IVueRoute[] = [
 
 
 
+
+  //█████████████████████████████████████████████████████████████
+  //――――――――――――――――― Doctorio: the specialist panel ―――――――――――――――――
+  //█████████████████████████████████████████████████████████████
+  /* Outside the storefront's layout: the panel has its own rail, no shop header, footer, bag or search.
+     /panel, /panel/bookings, /panel/bookings/<id>, /panel/hours, /panel/earnings, /panel/profile and
+     /panel/callback (where Selldone's sign-in returns). */
+  {
+    path: "/panel/:section?/:id(\\d+)?",
+    name: "DxPanel",
+    component: StorefrontPagePanel,
+    meta: { footer: false, comparison: false, support: false },
+  },
 
   // will match everything and put it under `route.params.pathMatch`
   /* Bakini: the 404 inside the Layout, with the header (and its search) and

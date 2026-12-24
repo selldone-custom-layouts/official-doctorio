@@ -42,6 +42,8 @@
           <ul class="ftr-l">
             <li><router-link :to="{ name: r.SHOP_PROFILE_PAGE_ABOUT_US }">{{ t("ly.ftr.about", "About") }}</router-link></li>
             <li><router-link :to="{ name: r.SHOP_CONTACT_US }">{{ t("ly.ftr.contactPage", "Contact") }}</router-link></li>
+            <!-- the specialist panel: a doctor's own bookings, hours and earnings (pages/panel) -->
+            <li><router-link to="/panel">{{ t("dx.ftr.specialistPanel", "For specialists") }}</router-link></li>
             <li v-if="facts.ready && facts.email"><a :href="'mailto:' + facts.email">{{ facts.email }}</a></li>
             <li v-if="facts.ready && facts.phone"><a :href="'tel:' + facts.phone.replace(/[^\d+]/g, '')" dir="ltr">{{ facts.phone }}</a></li>
           </ul>

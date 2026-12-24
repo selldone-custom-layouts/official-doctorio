@@ -309,11 +309,84 @@ the dev server and paid with Stripe's test card: order SS-55 (basket 33671), "Bo
 $25.00 · Paid · TEST" (`../shots/dev-1.1.13-stripe-test-deposit-paid-SS-55.jpg`). On the live domain the same visit
 shows "Deposit to book: $25" and the payment dialog offers "Online Payment · Stripe"; no card was entered there.
 
+**Published on GitHub (23 Dec 2026).** `selldone-custom-layouts/official-doctorio`, public, with its wiki. The
+public `main` is ONE commit made from the working tree on the local branch `publish` (an orphan branch): the
+working history on local `main` is not pushed, because it held local paths in old release logs and names that do
+not belong in a public repo. To publish a later version: commit on `main`, then
+`git checkout publish && git read-tree -u --reset main && git commit -m "<version>" && git push origin publish:refs/heads/main && git checkout main`,
+then `bash scripts/publish-wiki.sh`. Never push local `main`. GitHub's push protection reads Selldone's public
+Mapbox key (`pk.`, in `pages/user/addresses/StorefrontUserAddresses.vue`) as a secret; it was recorded as a false
+positive for the first push. Release logs are no longer tracked (`.gitignore`).
+
 **Found on Doctorio's own pages.** "Video visits" and "Video" stood side by side on a profile (a badge and a visit
 type): a visit type a badge already says is not drawn. The last checkout step of a booking with nothing to pay is
 "Confirm", not "Payment". The tab of My visits said "My orders". Four lines of small print were under 11 px (the
 footer's Theme label, Selldone's "Shop setting & GDPR" and "Powered by", the specialty above a cart line). A space
 was missing after "Choose “Visit type” to continue." in the release build.
+
+## The specialist panel (1.2.0)
+
+`/panel` is a doctor's own panel in Doctorio's look. A doctor is a marketplace vendor, so the panel is a face on
+Selldone's **Vendor API** (`vapi.vendor_panel.*`, `https://vapi.selldone.com`) and draws only what that API has.
+Selldone's own vendor panel (`selldone.com/shuttle/vendors/<id>`) stays one link away for the rest.
+
+| Page | What it shows | Selldone call |
+| --- | --- | --- |
+| Today (`/panel`) | the month (a count on each day with bookings, dark when one still waits for the doctor, grey dates outside the visit's week) and under it the chosen day hour by hour: the visit's open hours with the bookings of each hour and the places still open; what waits for the doctor; the next confirmed visits; 30 days of paid visits. It opens on today when today has a visit, else on the day of the first visit still ahead (1.2.1) | `orders.list` (SERVICE; statuses Reserved, Payed, COD, Canceled; items), `inventory.list` (the product's `outputs`: weekday hours, time zone, places per hour), `vendors.get` (`performance`) |
+| Bookings, one booking | the hour the patient picked, the answers with the form's labels, the money state, the wallet rows, notes and history; the next step, a decline with one of Selldone's reasons and its undo | `orders.get`, `orders.delivery_state.update`, `orders.reject.set` / `.clear`, `orders.timeline.list` / `.add` |
+| Hours and fee | the week, the fee, pay at the clinic or online (with the deposit), places per hour, how a booking is approved | `inventory.list` (read only: see below) |
+| Earnings | wallet balance, 30 days against the 30 before, the wallet's ledger, payouts | `vendors.get`, `accounts.transactions.list`, `payments.list` |
+| My profile | name, description, email, phone, website, address, photo; team and document counts | `vendors.update`, `vendors.icon.upload` |
+
+**Where it lives.** `pages/panel/StorefrontPagePanel.vue` (the frame, sign-in, the vendor switcher) and
+`components/ly/dx/panel/` (`dx-panel-api.ts` the calls, `dx-panel-auth.ts` the sign-in, `dx-panel-data.ts` what is
+read out of an order, one component per page, `DxPanelBars.vue` the 30-day bars), styled by
+`style/doctorio-panel.scss` on the family tokens. The route (`/panel/:section?/:id?`) stands outside the storefront's
+layout: its own rail, no shop header, footer, bag or search; the footer's "For specialists" leads to it. It is its own
+chunk, so a patient never downloads it.
+
+**Sign-in.** The Vendor API takes the vendor's Selldone account (scopes `vendor-read`, `vendor-write`), not the
+storefront's customer session, so the panel signs in on its own: OAuth 2 Authorization Code with PKCE against
+`selldone.com/oauth`, with the shop's public dashboard client "Doctorio specialist panel" (made with Selldone's
+`developer_oauth_ensure_dashboard_client`; no secret; exact redirect addresses
+`https://doctorio.selldone.shop/panel/callback` and the dev server's). The client id is in
+`components/ly/dx/panel/dx-panel.config.ts`; another shop makes its own client and puts its id there. The token stays
+in the browser's localStorage under `dx-panel-auth` and is never logged; the storefront's customer token is not read
+or changed. Checked from the shop's domain (23 Dec 2026): `vapi.selldone.com` and `selldone.com/oauth/token` answer
+the preflight with the origin allowed, and every path of the domain serves the app, so `/panel/callback` opens.
+
+**What a doctor does on a booking.** The step is the vendor order's delivery state: Confirm (CheckQueue →
+OrderConfirm), Start visit (→ PreparingOrder), Complete visit (→ ToCustomer). Run on the shop's test bookings through
+the Vendor API: a booking that is not paid yet ("Reserved", pay at the clinic) can be confirmed; PreparingOrder goes
+straight to ToCustomer; the call answers 500 without `list` (the ids of the order's lines), so the panel always sends
+it. A decline is `reject` with one of Selldone's ten reasons and can be undone; it is not sent with `express`, so the
+marketplace cancels the order with the patient. A note is the order timeline's `note`, seen by the vendor, the team
+and the marketplace, not by the patient.
+
+**Not in the Vendor API, so not in the panel.** Setting the fee on a booking, bills and marking a cash payment (the
+marketplace's `process_center` only: the panel shows the order's money state); a guest patient's name, email or phone
+(the order has no buyer and `receiver_info` is the shop's warehouse: the panel says "Guest patient" and that Doctorio
+reaches the patient); messages to the patient; product reviews and questions (the listing's messages and reviews
+answer 422 "Listing is not enabled for vendors" on this shop); changing the hours, days off (`products.outputs.set`
+works only on a product the vendor owns, and the visit products belong to the directory); asking for a payout. The
+order list has no label, so a card shows the hour and the patient; the label (VND-…) is on the booking's page.
+
+**The demo on the dev server.** `/panel?demo=<vendor id>` opens the panel on saved answers of the same calls
+(`dev-fixtures/panel/`, ignored by git; copied from the workspace's `data/vendor-panel-fixtures`, the four doctors with
+test bookings: 6385, 6386, 6388, 6395). Nothing is sent, a change lasts until a reload, and a production build has no
+demo (`import.meta.env.DEV`). `?demo=off` leaves it.
+
+**Tested.** On the dev server with the saved answers, at 1440 and 375, light and dark: every page; Confirm, Complete,
+decline with a reason and its undo, the day's arrows, the vendor switcher, the sign-in page. Against Selldone itself,
+through the Vendor API on the test bookings: confirm (2442, 2446), complete (2447), decline (2443), a note (2447).
+On the live shop with the owner signed in (24 Dec 2026, release 1.2.0): the sign-in round trip (with the account
+already signed in on selldone.com the authorize step returns at once, with no consent page); the vendor list (the
+owner's account sees all 101 vendors; the switcher and its search), Today, Bookings, a booking of a signed-in patient
+(the buyer's name, email and phone show), Confirm and a note on booking 2425, Hours and fee, Earnings (wallet rows),
+saving the profile (a description set and cleared again on vendor 6273); every call answered 200 and the console
+stayed empty. One thing seen there: signing in on selldone.com from the authorize step lands on the account's
+dashboard, not back on the panel, so the doctor presses "Sign in with Selldone" once more. Not tested: uploading a
+photo; a payout row (none exists yet); a vendor's own account that owns one vendor only.
 
 ## What differs from Doctorio 1.0.2, and why
 
@@ -415,6 +488,11 @@ The first run (1.1.0) found the guides' cover with square corners inside its car
 | 1.1.11 | 23 Dec 2026 | 66 | 1083 | Book now, pay the clinic: the words of a visit booked without a payment; Selldone's corner notice takes the panel corner |
 | 1.1.12 | 23 Dec 2026 | 66 | 1084 | Search that suggests while typing and lists the closest matches when the words find no one; My visits says "you pay the clinic" |
 | 1.1.13 | 23 Dec 2026 | 66 | 1099 | Each doctor a vendor of their own (shop); from Listio's buyer test: sign-in methods, guest email kept, named checkout errors, a passed time said on the line, discount code button, booking box on tablets, count of matches, no doubled chips, Confirm step, small print at 11 px |
+| 1.2.1 | 24 Dec 2026 | 66 | 1101 | The panel's Today page opens on a month calendar: a count on each day with bookings, the chosen day hour by hour under it; it opens on the day of the first visit ahead when today has none |
+| 1.2.0 | 24 Dec 2026 | 66 | 1100 | The specialist panel at `/panel`: a doctor's own panel on Selldone's Vendor API (today hour by hour, bookings with confirm, start, complete and decline, notes, hours and fee, wallet, profile), signed in with the vendor's Selldone account; "For specialists" in the footer |
+
+- 1.2.1 (24 Dec 2026): deploy 1101, release 01MAKHMPXJWEH0Y2FH1XPW6HN3; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (log: `release-1.2.1.log`; the upload was cut twice by this machine's connection, ECONNRESET after about 30 s, with no version registered, and passed on the third try: `release-1.2.1-upload.log`); fast checks on dev before it: ring, card-edge, contrast, shape TOTAL 0.
+- 1.2.0 (24 Dec 2026): deploy 1100, release 01MAJM8YTBB2GE32FQF22VZZT2; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (log: `release-1.2.0.log`); fast checks on dev before it: ring, card-edge, contrast, shape TOTAL 0.
 
 - 1.1.0 (13 Dec 2026): deploy 1009, release 01M9PAJTTFQAJ2CXKPSGXCB3ZK; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.0.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.0; the domain's loading screen set from `scripts/loading/config.json` (mode custom, head 2427 B, body 586 B). The shop's default Layout (the myselldone address) was left at 1.0.2.
 - 1.1.1 (13 Dec 2026): deploy 1016, release 01M9Q0J6T67ZA1SVKK4Q6620Y6; server verify extracting:false, error:null, js_match and css_match true (log: `release-1.1.1.log`). Pinned on doctorio.selldone.shop (domain 1306) at exactly 1.1.1. Seen on a real order (SS-14): `preferences.dx_deposit` stays on the order line and the clinic's bill is listed.
