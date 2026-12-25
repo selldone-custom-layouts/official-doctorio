@@ -310,7 +310,8 @@ $25.00 · Paid · TEST" (`../shots/dev-1.1.13-stripe-test-deposit-paid-SS-55.jpg
 shows "Deposit to book: $25" and the payment dialog offers "Online Payment · Stripe"; no card was entered there.
 
 **Published on GitHub (23 Dec 2026).** `selldone-custom-layouts/official-doctorio`, public, with its wiki. The
-public `main` is ONE commit made from the working tree on the local branch `publish` (an orphan branch): the
+public `main` is one commit per published version (1.1.13 on 23 Dec, 1.2.1 on 24 Dec 2026), each made from the
+working tree on the local branch `publish` (an orphan branch): the
 working history on local `main` is not pushed, because it held local paths in old release logs and names that do
 not belong in a public repo. To publish a later version: commit on `main`, then
 `git checkout publish && git read-tree -u --reset main && git commit -m "<version>" && git push origin publish:refs/heads/main && git checkout main`,
@@ -370,6 +371,78 @@ reaches the patient); messages to the patient; product reviews and questions (th
 answer 422 "Listing is not enabled for vendors" on this shop); changing the hours, days off (`products.outputs.set`
 works only on a product the vendor owns, and the visit products belong to the directory); asking for a payout. The
 order list has no label, so a card shows the hour and the patient; the label (VND-…) is on the booking's page.
+
+**Plain steps for a doctor (1.2.2).** Walked as a doctor who does not know software, the panel asked too much: a
+visit took "Start visit" and later "Complete visit"; a patient who did not come took five presses (open the booking,
+"Decline", open a list of ten reasons, pick one, "Decline") and no word said "did not come"; the four figures at the
+top were not links; the same list had three names ("Needs you", "Waiting for you", "To do"). Now:
+
+| The doctor wants to | Presses | What the panel sends |
+| --- | --- | --- |
+| take a new booking | 1 ("Confirm") | `OrderConfirm` |
+| say the visit happened | 1 ("Visit done"), from the day of the visit | the states still ahead, in order (`PreparingOrder`, `ToCustomer`): Selldone refuses to skip one |
+| say the patient did not come | 1 ("Did not come"), once the hour has begun; "Undo" in the line that follows | `reject` `UserNotResponding`; the undo clears it |
+| say "I cannot take it" before the visit | 2 (the link, then one of three reasons) | `reject` with `LackOfInventory`, `LocationOutOfService` or `ShopOwnerFault` |
+
+Checked on the shop's test bookings (24 Dec 2026): Selldone takes a SERVICE vendor order forward one state at a time
+and never back (`OrderConfirm → ToCustomer` and `OrderConfirm → CheckQueue` both answer 422), so "Visit done" is
+final and is offered only from the visit's day; a reject can be cleared, so "Did not come" and "I cannot take it"
+carry an Undo. After every step one line says what was done (`dx-panel-toast.ts`). "Waiting for you" is one list
+with one name everywhere: the bookings to confirm and the visits whose hour has begun and are not marked yet; the
+bookings page has it first, then "Coming up", "Done", "Did not take place", "All". The four figures are links (today
+in the month, the waiting list, the coming visits, the wallet). "My public page" opens the visit's own page
+(`/product/<id>`; the vendor's store address only led to the directory). The words: "Done" for completed, "Did not
+come" for a no-show, "More settings on Selldone" for Selldone's vendor panel, "No. VND-…" for the booking's label.
+
+**A doctor's own hours (1.2.2).** `DxPanelHoursEdit.vue`: each weekday as "from … to …", once or several times (the
+gap is a break), "patients per hour", days off, and whether a booking waits for a confirmation; one "Save my hours".
+It writes the product's `outputs` (`days`, `capacity.hourly`, `capacity.approval`, `disabled`) with
+`products.outputs.set`, and sends every other key back as it came. Selldone lets a vendor do this only on a product
+the vendor owns, so the frame asks `GET /vendors/{v}/products/{p}/admin` (it answers for an owned product and with an
+error for a marketplace-owned one) and the Hours page is the editor only then; otherwise it stays the read-only week.
+Selldone has no visit shorter than an hour (a patient books a date and an hour), so the editor says "patients per
+hour, about N minutes each" and does not offer a slot length. Tested on the shop with the owner signed in on the
+dev build: vendor 6273's own test product 753893 ("TEST visit (panel hours test)", made through
+`vapi.vendor_panel.products.add` after the marketplace setting `product` was switched on) showed its stored week;
+a change (Tuesday until 4 PM, Saturday 9 AM to 1 PM) was saved and read back from Selldone, and the patient's booking
+box on `/product/753893` showed those hours with Monday's lunch break. Doctorio's 100 visit products are still the
+directory's (`vendor_id` null): their doctors see the read-only week until each visit is the doctor's own product,
+which Selldone can only do by making new products (see SELLDONE-MISSING-FEATURES.md).
+
+**Every visit is the doctor's own product (24 Dec 2026).** So that each doctor can set their own hours, all 100
+visits were moved: for each doctor a new SERVICE product owned by the doctor's vendor
+(`vapi.vendor_panel.products.add`) with the old one's title, category, pricing, booking form (`inputs`), booking
+note, appointment `outputs`, spec, tags, photo and article; the profile (listing item) now names it
+(`meta.product_id` and the "Book a visit" link); the old product is `Close` and its offer row is disabled. Nothing
+was deleted, so a visit can be put back (re-enable the old offer, set the old product `Open` and its quantity, point
+the profile back). The new product's price is the doctor's fee (the old offer's `raw_price`), so the panel's "Fee"
+reads right; pricing stays AGREEMENT (nothing is charged at booking). One doctor is on FIX with a deposit (Dr. Arjun
+Mehta, vendor 6395): his new product's price is the 25 a booking charges, his profile still shows the 130 fee, and
+his panel reads "Fee $25" because a vendor-owned product has one price. Checked afterwards for all 100 through the
+storefront's own reads: the new product is served Open with its hours, time zone, form, photo and an offer; the
+profile points at it and carries no old link; the old product answers 404. The recipe and the table of old and new
+ids are in the workspace: `data/own-visit-migration/RECIPE.md` and `ALL.md`. The Layout's check inputs
+(`skin.json` checks.product, product2, compare) are the new ids. Old product addresses (`/product/7476xx`) no longer
+open; profile addresses (`/listing/<specialty>/<name>-<id>`) did not change. Existing test bookings stay on the old
+products and still show in the panel. The panel leaves a disabled offer out while the doctor has an open one
+(1.2.3), so the month, the hours and "My public page" are those of the visit patients book.
+
+**Unsaved hours cannot be missed (1.2.4, 25 Dec 2026).** A doctor changed the week, did not press Save and
+believed it was done: patients kept seeing the old hours. The form now says so in three places and nothing is lost by
+a press on another link. With unsaved changes the save bar is filled in the attention colour, follows the window and
+reads "Not saved yet. Patients still see your old hours." with "Save my hours" and "Undo my changes"; the page head
+carries a "Not saved" tag and the section's entry in the rail and in the phone's tabs carries a dot. Leaving (another
+section, another profile, the site, signing out) opens one question: "Save my hours" (saves, then goes where the
+doctor was going), "Leave without saving", "Keep editing"; closing or reloading the tab gets the browser's own
+"leave this page?". The profile form has the same question and a "Not saved yet." line beside its button. A form
+tells the frame through `dx-panel-unsaved.ts` (one record: on, what, its save); the frame's route guards
+(`beforeRouteUpdate`, `beforeRouteLeave`), `choose` and `signOutNow` ask `mayGo`. Both forms now keep their own
+"what Selldone has" (`base`), set at a successful Save, so the bar does not say "not saved" for the second the page
+takes to read the hours again, and work typed in that second is kept. The save bar has no button at rest (one quiet
+"Everything is saved." line). Tested on the dev server's saved answers at 1280 and 375: the bar, the tag and the
+dots; the question from a section link, the wordmark, the profile switcher and the phone's tabs; each of its three
+answers; Escape; a Save from the bar followed at once by a link (no question); the profile with an emptied name
+("Write your name, then save."); a `beforeunload` event is refused while a form holds work. The console stayed empty.
 
 **The demo on the dev server.** `/panel?demo=<vendor id>` opens the panel on saved answers of the same calls
 (`dev-fixtures/panel/`, ignored by git; copied from the workspace's `data/vendor-panel-fixtures`, the four doctors with
@@ -489,8 +562,15 @@ The first run (1.1.0) found the guides' cover with square corners inside its car
 | 1.1.12 | 23 Dec 2026 | 66 | 1084 | Search that suggests while typing and lists the closest matches when the words find no one; My visits says "you pay the clinic" |
 | 1.1.13 | 23 Dec 2026 | 66 | 1099 | Each doctor a vendor of their own (shop); from Listio's buyer test: sign-in methods, guest email kept, named checkout errors, a passed time said on the line, discount code button, booking box on tablets, count of matches, no doubled chips, Confirm step, small print at 11 px |
 | 1.2.1 | 24 Dec 2026 | 66 | 1101 | The panel's Today page opens on a month calendar: a count on each day with bookings, the chosen day hour by hour under it; it opens on the day of the first visit ahead when today has none |
+| 1.2.2 | 24 Dec 2026 | 66 | 1106 | The panel in plain steps for a doctor ("Visit done" and "Did not come" in one press, "I cannot take it" in two, a line of feedback, clickable figures, one name for the waiting list) and an hours editor for a visit that is the doctor's own product |
+| 1.2.3 | 24 Dec 2026 | 66 | 1107 | The panel leaves a retired visit (a disabled offer) out while the doctor has an open one; the checks run on the doctors' own visit products |
+| 1.2.4 | 25 Dec 2026 | 66 | 1108 | Unsaved hours (and an unsaved profile) cannot be missed: a filled save bar that follows the window, a "Not saved" tag and dot, and one question before the doctor leaves the page (save and go on, leave without saving, keep editing) |
 | 1.2.0 | 24 Dec 2026 | 66 | 1100 | The specialist panel at `/panel`: a doctor's own panel on Selldone's Vendor API (today hour by hour, bookings with confirm, start, complete and decline, notes, hours and fee, wallet, profile), signed in with the vendor's Selldone account; "For specialists" in the footer |
 
+- 1.2.4 (25 Dec 2026): deploy 1108, release 01MAPYJRVW2C34ZERH7S9K9H9V; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist, uploaded at the first try (log: `release-1.2.4.log`). Pinned on domain 1306 and as the shop's default. On the live shop the page loads this release and its files carry the new words and styles (the panel's chunk, the shared `ly` chunk, `shop.css`). Not done on the live shop: the signed-in walk through the question, because the built-in browser's Selldone sign-in had ended (the authorize step went to selldone.com's login page). No fast checks were run for this release; the new parts were measured on the dev server (white on the attention colour, and the reverse on the bar's Save).
+- 1.2.3 (24 Dec 2026): deploy 1107, release 01MAMJSQ7ASS27ZN5HDMN49AS2; server verify true (js_match and css_match), `PROD-CHECK OK` on the doctors' own visit products, zip matches dist (logs: `release-1.2.3.log`, `release-1.2.3-upload.log`). The first upload was cut by the connection during the CLI's 2FA check (the CLI logged out, the guard restored the login); the retry passed. No fast checks were run for this release (the change is three lines of the panel's frame).
+- 1.2.2 (24 Dec 2026): deploy 1106, release 01MAMCF0SADFWR2JVA5PQW65EH; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (logs: `release-1.2.2.log`, `release-1.2.2-upload.log`). The first upload stopped at the CLI's 2FA prompt and left the saved login empty; the kit's upload guard restored it from its backup and the next try passed without a code (one more try before it was cut by the connection, nothing registered). Fast checks on dev before it: 63 states could not be read because Google's Arabic font did not load on this connection ("a stylesheet did not load"); every state that loaded had 0 findings.
+- Official Layouts list (24 Dec 2026): entry 30 (`selldone.com/custom-layouts/doctorio`) published with deploy 1101 (1.2.1); a paragraph on the specialist panel added to its description and one gallery image (the panel's Today page, 24 of 24 images).
 - 1.2.1 (24 Dec 2026): deploy 1101, release 01MAKHMPXJWEH0Y2FH1XPW6HN3; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (log: `release-1.2.1.log`; the upload was cut twice by this machine's connection, ECONNRESET after about 30 s, with no version registered, and passed on the third try: `release-1.2.1-upload.log`); fast checks on dev before it: ring, card-edge, contrast, shape TOTAL 0.
 - 1.2.0 (24 Dec 2026): deploy 1100, release 01MAJM8YTBB2GE32FQF22VZZT2; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (log: `release-1.2.0.log`); fast checks on dev before it: ring, card-edge, contrast, shape TOTAL 0.
 

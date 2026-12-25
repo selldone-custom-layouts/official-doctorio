@@ -15,6 +15,10 @@
  *   GET    /vendors/{v}/timeline/service/{o}                     the booking's history and notes
  *   POST   /vendors/{v}/timeline/service/{o}                     { message }: a private note
  *   GET    /vendors/{v}/inventory                                the doctor's offer: fee, places, the visit's hours
+ *   GET    /vendors/{v}/products/{p}/admin                       the visit as the vendor's own product (an error
+ *                                                                when the marketplace owns it)
+ *   POST   /vendors/{v}/products/{p}/outputs                     { outputs }: the week's hours, the places per hour,
+ *                                                                the approval, the days off (a vendor-owned product)
  *   GET    /vendors/{v}/accounts/{a}/transactions                the wallet's ledger
  *   GET    /vendors/{v}/payments                                 payouts from the marketplace
  *
@@ -169,6 +173,12 @@ export async function setStep(v: number | string, o: number | string, state: str
   return call("POST", `/vendors/${v}/orders/${o}/state`, { body: { state, list: lineIds } });
 }
 
+/** "Visit done": the states from where the booking stands to ToCustomer, one call each, in order (Selldone
+ *  refuses to skip a state). A call that fails stops the walk; the booking then shows how far it got. */
+export async function finishVisit(v: number | string, o: number | string, states: string[], lineIds: number[]): Promise<void> {
+  for (const state of states) await setStep(v, o, state, lineIds);
+}
+
 export async function setReject(v: number | string, o: number | string, reject: string | null): Promise<any> {
   if (demoVendor) {
     demoChange(o, { reject });
@@ -191,6 +201,29 @@ export async function addNote(v: number | string, o: number | string, message: s
 export async function listOffers(v: number | string): Promise<any[]> {
   if (demoVendor) return (await demoFile(`${v}/inventory`)).vendor_products || [];
   return (await call("GET", `/vendors/${v}/inventory`, { query: { limit: 50 } }))?.vendor_products || [];
+}
+
+/** Is this visit the vendor's own product? Selldone lets a vendor set the hours of those only: the product's own
+ *  read answers for an owned product and with an error for one the marketplace owns (checked 24 Dec 2026). */
+export async function ownsProduct(v: number | string, productId: number | string): Promise<boolean> {
+  if (demoVendor) return String(v) === "6386";
+  try {
+    const data = await call("GET", `/vendors/${v}/products/${productId}/admin`);
+    return !!data?.product && String(data.product.vendor_id) === String(v);
+  } catch (e) {
+    return false;
+  }
+}
+
+/** The visit's appointment settings, whole (Selldone replaces the product's outputs with what is sent). */
+export async function saveHours(v: number | string, productId: number | string, outputs: Record<string, any>): Promise<any> {
+  if (demoVendor) {
+    demoPatch(`${v}/inventory`, (d) => {
+      for (const row of d.vendor_products || []) if (String(row.product?.id || row.product_id) === String(productId)) row.product.outputs = outputs;
+    });
+    return { success: true };
+  }
+  return call("POST", `/vendors/${v}/products/${productId}/outputs`, { body: { outputs } });
 }
 
 export async function listTransactions(v: number | string, account: number | string): Promise<any[]> {

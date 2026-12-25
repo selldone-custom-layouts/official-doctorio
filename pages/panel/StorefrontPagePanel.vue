@@ -103,13 +103,14 @@
         <nav :aria-label="t('dx.vp.nav', 'Panel')" class="dxp-nav">
           <router-link v-for="n in nav" :key="n.key" :class="{ on: section === n.key }" :to="n.to">
             <ly-icon :name="n.icon" /><span>{{ n.label }}</span
-            ><em v-if="n.count">{{ n.count }}</em>
+            ><em v-if="n.count">{{ n.count }}</em
+            ><i v-else-if="n.unsaved" :title="t('dx.vp.notSaved', 'Not saved')" class="dxp-nav-dot"></i>
           </router-link>
         </nav>
 
         <div class="dxp-foot">
           <a v-if="publicUrl" :href="publicUrl" class="dxp-foot-a" target="_blank"><ly-icon name="eye" />{{ t("dx.vp.publicPage", "My public page") }}</a>
-          <a :href="selldonePanel" class="dxp-foot-a" rel="noopener" target="_blank"><ly-icon name="link" />{{ t("dx.vp.fullPanel", "Selldone vendor panel") }}</a>
+          <a :href="selldonePanel" class="dxp-foot-a" rel="noopener" target="_blank"><ly-icon name="link" />{{ t("dx.vp.fullPanel2", "More settings on Selldone") }}</a>
           <button class="dxp-foot-a" type="button" @click="signOutNow"><ly-icon name="out" />{{ t("dx.vp.signOut", "Sign out") }}</button>
         </div>
       </aside>
@@ -127,19 +128,44 @@
           @changed="reloadBookings"
         />
         <dx-panel-bookings v-else-if="section === 'bookings'" :bookings="bookings" :loading="loading" :vendor-id="vendorId" @changed="reloadBookings" />
-        <dx-panel-hours v-else-if="section === 'hours'" :loading="loading" :offers="offers" :selldone-panel="selldonePanel" />
+        <dx-panel-hours v-else-if="section === 'hours'" :loading="loading" :offers="offers" :selldone-panel="selldonePanel" :vendor-id="vendorId" @saved="reloadOffers" />
         <dx-panel-earnings v-else-if="section === 'earnings'" :data="data" :loading="loading" :vendor-id="vendorId" />
         <dx-panel-profile v-else-if="section === 'profile'" :data="data" :selldone-panel="selldonePanel" :vendor-id="vendorId" @saved="reloadVendor" />
         <dx-panel-today v-else :bookings="bookings" :data="data" :loading="loading" :offers="offers" :vendor-id="vendorId" @changed="reloadBookings" />
       </main>
 
+      <!-- one line after a step: what was done, and its Undo when Selldone can take it back -->
+      <div v-if="toast.text" class="dxp-toast" role="status">
+        <ly-icon name="check" /><span>{{ toast.text }}</span>
+        <button v-if="toast.undo" :disabled="toast.busy" class="dxp-toast-undo" type="button" @click="undoNow">{{ t("dx.vp.undo", "Undo") }}</button>
+        <button :aria-label="t('dx.vp.close', 'Close')" class="dxp-toast-x" type="button" @click="hush"><ly-icon name="close" /></button>
+      </div>
+
       <!-- phones: the same sections as tabs along the bottom -->
       <nav :aria-label="t('dx.vp.nav', 'Panel')" class="dxp-tabs">
         <router-link v-for="n in nav" :key="n.key" :class="{ on: section === n.key }" :to="n.to">
-          <span class="dxp-tab-ic"><ly-icon :name="n.icon" /><em v-if="n.count">{{ n.count }}</em></span
+          <span class="dxp-tab-ic"><ly-icon :name="n.icon" /><em v-if="n.count">{{ n.count }}</em><i v-else-if="n.unsaved" class="dxp-nav-dot"></i></span
           ><span>{{ n.short }}</span>
         </router-link>
       </nav>
+
+      <!-- leaving with work that is not saved: asked once, with the one press that keeps it -->
+      <div v-if="ask" class="dxp-ask" @click.self="stay" @keydown.esc.stop="stay" @keydown.tab="askTab">
+        <div ref="askCard" aria-describedby="dxp-ask-p" aria-labelledby="dxp-ask-h" aria-modal="true" class="dxp-ask-card" role="alertdialog">
+          <h2 id="dxp-ask-h">{{ unsaved.what === "profile" ? t("dx.vp.ask.profileH", "Your profile changes are not saved") : t("dx.vp.ask.hoursH", "Your new hours are not saved") }}</h2>
+          <p id="dxp-ask-p">
+            {{ unsaved.what === "profile" ? t("dx.vp.ask.profileP", "Save them before you leave this page?") : t("dx.vp.ask.hoursP", "Patients still see your old hours. Save the new ones before you leave this page?") }}
+          </p>
+          <p v-if="askError" class="dxp-v-err" role="alert">{{ askError }}</p>
+          <div class="dxp-ask-acts">
+            <button ref="askSave" :disabled="askBusy" class="dxp-btn -big" type="button" @click="saveAndGo">
+              {{ askBusy ? t("dx.vp.saving", "Saving…") : unsaved.what === "profile" ? t("dx.vp.ask.saveProfile", "Save my profile") : t("dx.vp.h.save", "Save my hours") }}
+            </button>
+            <button :disabled="askBusy" class="dxp-btn -big -line" type="button" @click="dropAndGo">{{ t("dx.vp.ask.drop", "Leave without saving") }}</button>
+            <button :disabled="askBusy" class="dxp-link -quiet" type="button" @click="stay">{{ t("dx.vp.ask.stay", "Keep editing") }}</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -157,10 +183,20 @@ import { BRAND } from "../../components/kalio/kalio-brand";
 import { wordmarkWord } from "../../components/ly/ly-wordmark";
 import { DX_PANEL } from "../../components/ly/dx/panel/dx-panel.config";
 import { finishSignIn, hasClient, session, signOut, startSignIn } from "../../components/ly/dx/panel/dx-panel-auth";
-import { demoId, getVendor, listBookings, listOffers, listVendors, pictureOf, readDemo } from "../../components/ly/dx/panel/dx-panel-api";
-import { initials, toBooking } from "../../components/ly/dx/panel/dx-panel-data";
+import { demoId, getVendor, listBookings, listOffers, listVendors, ownsProduct, pictureOf, readDemo } from "../../components/ly/dx/panel/dx-panel-api";
+import { initials, needsDoctor, toBooking } from "../../components/ly/dx/panel/dx-panel-data";
+import { hush, panelBus, panelToast, undoNow } from "../../components/ly/dx/panel/dx-panel-toast";
+import { panelUnsaved } from "../../components/ly/dx/panel/dx-panel-unsaved";
 
 const SECTIONS = ["today", "bookings", "hours", "earnings", "profile"];
+
+/* A visit whose offer is switched off (a retired one: the doctor's visit was moved to a product of their own) is
+   left out while the doctor has an open one, so the month and the hours are read from the visit patients book. */
+const openOffers = (list) => {
+  const rows = Array.isArray(list) ? list.filter(Boolean) : [];
+  const open = rows.filter((o) => o.enable === true || Number(o.enable) === 1);
+  return open.length ? open : rows;
+};
 const LAST = "dx-panel-vendor";
 
 export default {
@@ -186,7 +222,20 @@ export default {
       pick: false,
       pickQ: "",
       run: 0,
+      toast: panelToast,
+      unsaved: panelUnsaved,
+      ask: null, // { go }: where the doctor was going when a form still held unsaved work
+      askBusy: false,
+      askError: "",
+      pass: false, // the doctor has answered: the next step goes through
     };
+  },
+  /* another section, another booking, or out of the panel */
+  beforeRouteUpdate(to) {
+    return this.mayGo(() => this.$router.push(to.fullPath));
+  },
+  beforeRouteLeave(to) {
+    return this.mayGo(() => this.$router.push(to.fullPath));
   },
   computed: {
     brand() {
@@ -213,15 +262,15 @@ export default {
       return this.orders.map(toBooking);
     },
     waiting() {
-      return this.bookings.filter((b) => b.kind === "new").length;
+      return this.bookings.filter(needsDoctor).length;
     },
     nav() {
       return [
         { key: "today", to: "/panel", icon: "home", label: t("dx.vp.n.today", "Today"), short: t("dx.vp.n.today", "Today"), count: 0 },
         { key: "bookings", to: "/panel/bookings", icon: "cal", label: t("dx.vp.n.bookings", "Bookings"), short: t("dx.vp.n.bookings", "Bookings"), count: this.waiting },
-        { key: "hours", to: "/panel/hours", icon: "clock", label: t("dx.vp.n.hours", "Hours and fee"), short: t("dx.vp.n.hoursShort", "Hours"), count: 0 },
+        { key: "hours", to: "/panel/hours", icon: "clock", label: t("dx.vp.n.hours", "Hours and fee"), short: t("dx.vp.n.hoursShort", "Hours"), count: 0, unsaved: this.unsaved.on && this.unsaved.what === "hours" },
         { key: "earnings", to: "/panel/earnings", icon: "cash", label: t("dx.vp.n.earnings", "Earnings"), short: t("dx.vp.n.earnings", "Earnings"), count: 0 },
-        { key: "profile", to: "/panel/profile", icon: "user", label: t("dx.vp.n.profile", "My profile"), short: t("dx.vp.n.profileShort", "Profile"), count: 0 },
+        { key: "profile", to: "/panel/profile", icon: "user", label: t("dx.vp.n.profile", "My profile"), short: t("dx.vp.n.profileShort", "Profile"), count: 0, unsaved: this.unsaved.on && this.unsaved.what === "profile" },
       ];
     },
     pickList() {
@@ -236,9 +285,11 @@ export default {
       const here = this.nav.find((n) => n.key === this.section);
       return here ? `${here.label} · ${name}` : name;
     },
+    /* the doctor's page as patients see it: the visit's own page (the vendor's store address only leads to the directory) */
     publicUrl() {
-      const v = this.vendor;
-      return v.slug && v.id ? `/@${v.slug}-${v.id}` : "";
+      const visit = this.offers.find((o) => o?.product?.outputs?.type === "APPOINTMENT") || this.offers[0];
+      const id = visit?.product?.id || visit?.product_id;
+      return id ? `/product/${id}` : "";
     },
     selldonePanel() {
       return DX_PANEL.selldonePanel(this.vendorId);
@@ -255,6 +306,7 @@ export default {
     this.boot();
   },
   mounted() {
+    panelBus.refresh = () => this.reloadBookings();
     document.documentElement.classList.add("dxp-page");
     /* a private working page: search engines are asked to leave it out */
     const robots = document.createElement("meta");
@@ -263,14 +315,75 @@ export default {
     robots.dataset.dxp = "1";
     document.head.appendChild(robots);
     this.title();
+    window.addEventListener("beforeunload", this.onUnload);
   },
   beforeUnmount() {
+    window.removeEventListener("beforeunload", this.onUnload);
+    panelBus.refresh = null;
+    hush();
     document.documentElement.classList.remove("dxp-page");
     document.head.querySelectorAll("meta[data-dxp]").forEach((m) => m.remove());
   },
   methods: {
     t,
     initials,
+    hush,
+    undoNow,
+    /* ――― unsaved work: nothing is lost by a press on another link ―――
+       May the doctor go on now? Yes with nothing unsaved (or once they have answered); otherwise the question
+       opens and "go" waits for the answer. */
+    mayGo(go) {
+      if (this.pass || !this.unsaved.on) {
+        this.pass = false;
+        return true;
+      }
+      this.askError = "";
+      this.ask = { go };
+      this.$nextTick(() => this.$refs.askSave && this.$refs.askSave.focus());
+      return false;
+    },
+    goOn() {
+      const go = this.ask && this.ask.go;
+      this.ask = null;
+      this.askBusy = false;
+      if (!go) return;
+      this.pass = true;
+      go();
+    },
+    async saveAndGo() {
+      if (this.askBusy) return;
+      this.askBusy = true;
+      this.askError = "";
+      const save = this.unsaved.save;
+      const done = save ? await save().catch(() => "") : true;
+      if (done === true) return this.goOn();
+      this.askBusy = false;
+      this.askError = done || t("dx.vp.ask.err", "It was not saved. Try again.");
+    },
+    dropAndGo() {
+      this.goOn();
+    },
+    stay() {
+      if (this.askBusy) return;
+      this.ask = null;
+    },
+    /* the question keeps the keyboard: Tab goes round its own buttons */
+    askTab(e) {
+      const card = this.$refs.askCard;
+      if (!card) return;
+      const stops = [...card.querySelectorAll("button:not(:disabled)")];
+      if (!stops.length) return;
+      const at = stops.indexOf(document.activeElement);
+      const next = e.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : at === stops.length - 1 ? 0 : at + 1;
+      e.preventDefault();
+      stops[next].focus();
+    },
+    /* closing or reloading the tab: the browser's own "leave this page?" */
+    onUnload(e) {
+      if (!this.unsaved.on) return;
+      e.preventDefault();
+      e.returnValue = "";
+    },
     title() {
       if (typeof document === "undefined") return;
       /* after the router's own title for the shop's pages */
@@ -343,6 +456,7 @@ export default {
       }
     },
     signOutNow() {
+      if (!this.mayGo(() => this.signOutNow())) return;
       signOut();
       this.vendors = [];
       this.data = null;
@@ -356,6 +470,7 @@ export default {
       this.pick = false;
       this.pickQ = "";
       if (String(id) === String(this.vendorId)) return;
+      if (!this.mayGo(() => this.choose(id))) return;
       this.vendorId = id;
       try {
         window.localStorage.setItem(LAST, String(id));
@@ -379,7 +494,8 @@ export default {
       if (bad && bad.reason && bad.reason.status === 401) return this.fail(bad.reason);
       if (data.status === "fulfilled") this.data = data.value;
       if (orders.status === "fulfilled") this.orders = orders.value;
-      if (offers.status === "fulfilled") this.offers = offers.value;
+      if (offers.status === "fulfilled") this.offers = openOffers(offers.value);
+      this.markOwn(run);
       if (bad) this.loadError = t("dx.vp.partErr", "Some of the panel could not load.");
       this.loading = false;
     },
@@ -390,6 +506,29 @@ export default {
         if (run !== this.run) return;
         this.orders = orders;
         this.data = data;
+      } catch (e) {
+        if (e && e.status === 401) this.fail(e);
+      }
+    },
+    /* Which visits are the doctor's own product (Selldone lets a vendor set the hours of those only)? Asked after
+       the page is up, so a slow answer never holds the panel back. */
+    async markOwn(run) {
+      const v = this.vendorId;
+      for (const o of this.offers) {
+        const id = o?.product?.id || o?.product_id;
+        if (!id || o?.product?.outputs?.type !== "APPOINTMENT") continue;
+        const own = await ownsProduct(v, id).catch(() => false);
+        if (run !== this.run) return;
+        if (own) this.offers = this.offers.map((x) => (x === o || x.id === o.id ? { ...x, own: true } : x));
+      }
+    },
+    async reloadOffers() {
+      const run = this.run;
+      try {
+        const offers = openOffers(await listOffers(this.vendorId));
+        if (run !== this.run) return;
+        const own = new Set(this.offers.filter((o) => o.own).map((o) => o.id));
+        this.offers = offers.map((o) => (own.has(o.id) ? { ...o, own: true } : o));
       } catch (e) {
         if (e && e.status === 401) this.fail(e);
       }

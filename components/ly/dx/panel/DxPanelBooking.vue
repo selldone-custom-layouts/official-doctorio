@@ -3,8 +3,10 @@
 
   Read from the vendor order (orders.get: the label, the hour the patient picked, the answers with the form's own
   labels, the order's money state and the wallet rows it made) and its timeline. The doctor does what the Vendor
-  API lets a vendor do: take the next step (Confirm → Start visit → Complete visit: the order's delivery state),
-  decline with one of Selldone's reasons (and undo it), and keep private notes. The fee, bills and cash payments
+  API lets a vendor do, in plain steps: Confirm a new booking; once the visit's day has come, "Visit done" (the
+  panel walks Selldone's delivery states for the doctor, since Selldone refuses to skip one) or "The patient did
+  not come" (Selldone's reject, which can be undone); before the visit, "I cannot take it" with one of three
+  reasons, one press each; and private notes. The fee, bills and cash payments
   are the marketplace's side of Selldone and are only shown here.
 -->
 <template>
@@ -22,7 +24,7 @@
           <h1 data-shop-text>{{ patientName(booking) }}</h1>
           <p>
             {{ whenOf(booking) }}<template v-if="type"> · <span data-shop-text>{{ type }}</span></template
-            ><template v-if="order.label"> · {{ order.label }}</template>
+            ><template v-if="order.label"> · {{ t("dx.vp.bookingNo", "No. {label}", { label: String(order.label) }) }}</template>
           </p>
         </div>
         <span :class="['dxp-tag', '-lg', '-' + booking.kind]">{{ kindWord(booking) }}</span>
@@ -35,7 +37,8 @@
         </li>
       </ol>
       <p v-else class="dxp-alert -soft">
-        <template v-if="booking.kind === 'declined'">{{ t("dx.vp.declinedLine", "You declined this booking: {reason}. Doctorio cancels it with the patient.", { reason: rejectWord(booking.rejected) }) }}</template>
+        <template v-if="booking.kind === 'declined' && booking.rejected === noShowCode">{{ t("dx.vp.noShowLine", "You marked this visit: the patient did not come. Doctorio closes it with the patient.") }}</template>
+        <template v-else-if="booking.kind === 'declined'">{{ t("dx.vp.declinedLine2", "You said you cannot take this booking: {reason}. Doctorio cancels it with the patient.", { reason: rejectWord(booking.rejected) }) }}</template>
         <template v-else>{{ t("dx.vp.canceledLine", "This booking was canceled.") }}</template>
       </p>
 
@@ -85,27 +88,33 @@
         </div>
 
         <div class="dxp-stack">
-          <section v-if="step || booking.kind === 'declined' || canDecline" class="dxp-card -act">
+          <section v-if="booking.kind !== 'canceled'" class="dxp-card -act">
             <h2>{{ t("dx.vp.nextStep", "Next step") }}</h2>
-            <template v-if="step">
-              <p class="dxp-muted">{{ stepHint }}</p>
-              <button :disabled="busy" class="dxp-btn -big -full" type="button" @click="go">{{ step.label }}</button>
-            </template>
+
+            <!-- said "cannot take it" or "did not come": the one thing left is to take it back -->
             <template v-if="booking.kind === 'declined'">
-              <button :disabled="busy" class="dxp-btn -line -full" type="button" @click="decline(null)">{{ t("dx.vp.undoDecline", "Undo the decline") }}</button>
+              <p class="dxp-muted">{{ t("dx.vp.hint.declined", "Pressed by mistake? You can take it back.") }}</p>
+              <button :disabled="busy" class="dxp-btn -line -full" type="button" @click="decline(null)">{{ t("dx.vp.undo", "Undo") }}</button>
             </template>
-            <template v-else-if="canDecline">
-              <button v-if="!declining" class="dxp-link -quiet" type="button" @click="declining = true">{{ t("dx.vp.decline", "Decline this booking") }}</button>
-              <div v-else class="dxp-decline">
-                <label :for="'dxp-rj-' + bookingId">{{ t("dx.vp.declineWhy", "Why can you not take it?") }}</label>
-                <select :id="'dxp-rj-' + bookingId" v-model="reason" class="dxp-in">
-                  <option v-for="r in reasons" :key="r" :value="r">{{ rejectWord(r) }}</option>
-                </select>
-                <div class="dxp-decline-acts">
-                  <button class="dxp-btn -sm -line" type="button" @click="declining = false">{{ t("dx.vp.keep", "Keep it") }}</button>
-                  <button :disabled="busy" class="dxp-btn -sm -warn" type="button" @click="decline(reason)">{{ t("dx.vp.declineDo", "Decline") }}</button>
+
+            <template v-else-if="booking.kind === 'done'">
+              <p class="dxp-done"><ly-icon name="check" />{{ t("dx.vp.hint.done", "This visit is done. Nothing is left to do.") }}</p>
+            </template>
+
+            <template v-else>
+              <p class="dxp-muted">{{ stepHint }}</p>
+              <button v-if="acts.confirm" :disabled="busy" class="dxp-btn -big -full" type="button" @click="confirm">{{ t("dx.vp.do.confirm", "Confirm") }}</button>
+              <button v-if="acts.done" :disabled="busy" class="dxp-btn -big -full" type="button" @click="done">{{ t("dx.vp.do.done", "Visit done") }}</button>
+              <button v-if="acts.noShow" :disabled="busy" class="dxp-btn -line -full" type="button" @click="decline(noShowCode)">{{ t("dx.vp.do.noShowLong", "The patient did not come") }}</button>
+
+              <template v-if="acts.decline">
+                <button v-if="!declining" class="dxp-link -quiet" type="button" @click="declining = true">{{ t("dx.vp.cannot", "I cannot take this visit") }}</button>
+                <div v-else class="dxp-decline">
+                  <p class="dxp-decline-q">{{ t("dx.vp.declineWhy2", "Why not? Pick one:") }}</p>
+                  <button v-for="r in reasons" :key="r" :disabled="busy" class="dxp-btn -line -full" type="button" @click="decline(r)">{{ rejectWord(r) }}</button>
+                  <button class="dxp-link" type="button" @click="declining = false">{{ t("dx.vp.keep2", "Keep the booking") }}</button>
                 </div>
-              </div>
+              </template>
             </template>
             <p v-if="error" class="dxp-v-err" role="alert">{{ error }}</p>
           </section>
@@ -125,7 +134,7 @@
                 <dd>{{ stamp(order.payment_at) }}</dd>
               </template>
               <template v-if="order.delivery_at">
-                <dt>{{ t("dx.vp.doneAt", "Completed") }}</dt>
+                <dt>{{ t("dx.vp.doneAt2", "Visit done") }}</dt>
                 <dd>{{ stamp(order.delivery_at) }}</dd>
               </template>
               <template v-for="tx in wallet" :key="tx.id">
@@ -145,8 +154,9 @@
 import LyIcon from "../../LyIcon.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { dxMoney } from "../dx-data";
-import { addNote, getBooking, listTimeline, setReject, setStep } from "./dx-panel-api";
-import { REJECT_REASONS, answersOf, kindWord, moneyOf, nextStep, patientName, rejectWord, stamp, toBooking, visitType, whenOf } from "./dx-panel-data";
+import { addNote, finishVisit, getBooking, listTimeline, setReject, setStep } from "./dx-panel-api";
+import { DECLINE_REASONS, NO_SHOW, actionsOf, answersOf, kindWord, moneyOf, patientName, rejectWord, stamp, statesToDone, toBooking, visitType, whenOf } from "./dx-panel-data";
+import { say } from "./dx-panel-toast";
 
 export default {
   name: "DxPanelBooking",
@@ -166,7 +176,6 @@ export default {
       busy: false,
       error: "",
       declining: false,
-      reason: REJECT_REASONS[0],
       note: "",
       noteBusy: false,
       noteError: "",
@@ -174,7 +183,10 @@ export default {
   },
   computed: {
     reasons() {
-      return REJECT_REASONS;
+      return DECLINE_REASONS;
+    },
+    noShowCode() {
+      return NO_SHOW;
     },
     /* the full order once it is here; the list's row meanwhile (it already has the hour, the answers, the state) */
     order() {
@@ -202,21 +214,23 @@ export default {
       return rows;
     },
     steps() {
-      return [t("dx.vp.sp.booked", "Booked"), t("dx.vp.st.confirmed", "Confirmed"), t("dx.vp.st.progress", "In progress"), t("dx.vp.st.done", "Completed")];
+      return [t("dx.vp.sp.booked", "Booked"), t("dx.vp.st.confirmed", "Confirmed"), t("dx.vp.sp.done", "Visit done")];
     },
     at() {
-      return { new: 0, confirmed: 1, progress: 2, done: 3 }[this.booking.kind] ?? 0;
+      return { new: 0, confirmed: 1, progress: 1, done: 2 }[this.booking.kind] ?? 0;
     },
-    step() {
-      return this.booking ? nextStep(this.booking) : null;
+    acts() {
+      return actionsOf(this.booking);
     },
     stepHint() {
-      if (this.booking.kind === "new") return t("dx.vp.hint.new", "Confirm that you take this visit at this hour.");
-      if (this.booking.kind === "confirmed") return t("dx.vp.hint.confirmed", "Start the visit when the patient is with you.");
-      return t("dx.vp.hint.progress", "Complete the visit when it is over.");
+      const a = this.acts;
+      if (a.confirm) return t("dx.vp.hint.new2", "Confirm that you take this visit at this hour.");
+      if (a.done && a.noShow) return t("dx.vp.hint.after", "After the visit, say how it went.");
+      if (a.done) return t("dx.vp.hint.day", "When the visit is over, mark it as done.");
+      return t("dx.vp.hint.wait", "Nothing to do until the visit. Come back here on the day.");
     },
-    canDecline() {
-      return this.booking.kind === "new" || this.booking.kind === "confirmed";
+    lines() {
+      return (this.order.items || []).map((it) => Number(it.id)).filter(Boolean);
     },
     money() {
       return moneyOf(this.booking);
@@ -255,9 +269,9 @@ export default {
         case "send":
         case "deliver":
         case "delivery":
-          return t("dx.vp.ev.done", "Visit completed");
+          return t("dx.vp.ev.done2", "Visit done");
         case "reject":
-          return t("dx.vp.ev.reject", "Booking declined");
+          return t("dx.vp.ev.reject2", "Marked as not taking place");
         default:
           return String(e.type || "")
             .replace(/[-_]/g, " ")
@@ -280,33 +294,32 @@ export default {
     problem(e) {
       return (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.stepErr", "Selldone did not take this step. Try again.");
     },
-    async go() {
-      if (!this.step || this.busy) return;
-      this.busy = true;
-      this.error = "";
-      try {
-        const lines = (this.order.items || []).map((it) => Number(it.id)).filter(Boolean);
-        await setStep(this.vendorId, this.bookingId, this.step.to, lines);
-        await this.after();
-      } catch (e) {
-        this.error = this.problem(e);
-      } finally {
-        this.busy = false;
-      }
-    },
-    async decline(reason) {
+    /* one step: the call, the line that says it was taken, the booking read again */
+    async run(work, said) {
       if (this.busy) return;
       this.busy = true;
       this.error = "";
       try {
-        await setReject(this.vendorId, this.bookingId, reason);
-        this.declining = false;
-        await this.after();
+        await work();
+        say(said);
       } catch (e) {
         this.error = this.problem(e);
       } finally {
+        this.declining = false;
+        await this.after();
         this.busy = false;
       }
+    },
+    confirm() {
+      return this.run(() => setStep(this.vendorId, this.bookingId, "OrderConfirm", this.lines), t("dx.vp.said.confirmed", "Booking confirmed."));
+    },
+    done() {
+      return this.run(() => finishVisit(this.vendorId, this.bookingId, statesToDone(this.booking), this.lines), t("dx.vp.said.done", "Visit marked as done."));
+    },
+    /* a reason sets Selldone's reject (a no-show is one of its reasons); null takes it back */
+    decline(reason) {
+      const said = !reason ? t("dx.vp.said.undone", "Taken back. The booking is open again.") : reason === NO_SHOW ? t("dx.vp.said.noShow", "Marked: the patient did not come.") : t("dx.vp.said.declined", "Done. Doctorio cancels this booking with the patient.");
+      return this.run(() => setReject(this.vendorId, this.bookingId, reason), said);
     },
     async saveNote() {
       const message = this.note.trim();

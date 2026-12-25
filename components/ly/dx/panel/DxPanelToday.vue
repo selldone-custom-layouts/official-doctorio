@@ -22,40 +22,45 @@
       </div>
     </header>
 
-    <section :aria-label="t('dx.vp.numbers', 'In numbers')" class="dxp-stats">
-      <div class="dxp-stat -hl">
+    <!-- four figures, each one a way in: the day in the month below, the bookings that wait, the ones coming, the wallet -->
+    <nav :aria-label="t('dx.vp.numbers', 'In numbers')" class="dxp-stats">
+      <button class="dxp-stat -hl" type="button" @click="showToday">
         <span>{{ t("dx.vp.s.today", "Today's visits") }}</span>
         <b>{{ todayOpen.length }}</b>
         <small>{{ typeLine(todayOpen) }}</small>
-      </div>
-      <div class="dxp-stat">
+        <ly-icon aria-hidden="true" name="right" />
+      </button>
+      <router-link class="dxp-stat" :to="{ path: '/panel/bookings', query: { show: 'waiting' } }">
         <span>{{ t("dx.vp.s.waiting", "Waiting for you") }}</span>
         <b>{{ waiting.length }}</b>
-        <small>{{ waiting.length ? t("dx.vp.s.waitingSub", "new bookings to confirm") : t("dx.vp.s.waitingNone", "nothing to confirm") }}</small>
-      </div>
-      <div class="dxp-stat">
+        <small>{{ waiting.length ? t("dx.vp.s.waitingSub2", "to confirm, or to mark after the visit") : t("dx.vp.s.waitingNone2", "nothing is waiting") }}</small>
+        <ly-icon aria-hidden="true" name="right" />
+      </router-link>
+      <router-link class="dxp-stat" :to="{ path: '/panel/bookings', query: { show: 'coming' } }">
         <span>{{ t("dx.vp.s.week", "Next 7 days") }}</span>
         <b>{{ week.length }}</b>
         <small>{{ weekPlaces ? t("dx.vp.s.weekSub", "of {n} open places", { n: weekPlaces }) : t("dx.vp.s.weekNo", "booked visits") }}</small>
-      </div>
-      <div class="dxp-stat">
+        <ly-icon aria-hidden="true" name="right" />
+      </router-link>
+      <router-link class="dxp-stat" to="/panel/earnings">
         <span>{{ t("dx.vp.s.wallet", "Wallet") }}</span>
         <b class="money">{{ walletText }}</b>
         <small>{{ accounts.length ? t("dx.vp.s.walletSub", "balance on Doctorio") : t("dx.vp.s.walletNone", "opens with your first paid visit") }}</small>
-      </div>
-    </section>
+        <ly-icon aria-hidden="true" name="right" />
+      </router-link>
+    </nav>
 
     <!-- on a narrow window what waits for the doctor comes before the day -->
     <section v-if="waiting.length" class="dxp-card dxp-narrow">
-      <h2>{{ t("dx.vp.needs", "Needs you") }}</h2>
+      <h2>{{ t("dx.vp.s.waiting", "Waiting for you") }}</h2>
       <div class="dxp-list">
         <dx-panel-visit v-for="b in waiting.slice(0, 4)" :key="b.id" :booking="b" :vendor-id="vendorId" show-when @changed="$emit('changed')" />
-        <router-link v-if="waiting.length > 4" class="dxp-link" to="/panel/bookings">{{ t("dx.vp.more", { one: "1 more", other: "{n} more" }, { n: waiting.length - 4 }) }}</router-link>
+        <router-link v-if="waiting.length > 4" class="dxp-link" :to="{ path: '/panel/bookings', query: { show: 'waiting' } }">{{ t("dx.vp.more", { one: "1 more", other: "{n} more" }, { n: waiting.length - 4 }) }}</router-link>
       </div>
     </section>
 
     <div class="dxp-cols">
-      <section class="dxp-card">
+      <section ref="cal" class="dxp-card">
         <h2>
           <span>{{ monthWord(month) }}</span>
           <span class="dxp-daynav">
@@ -111,11 +116,11 @@
 
       <div class="dxp-stack">
         <section :class="['dxp-card', { 'dxp-wide': waiting.length }]">
-          <h2>{{ t("dx.vp.needs", "Needs you") }}</h2>
+          <h2>{{ t("dx.vp.s.waiting", "Waiting for you") }}</h2>
           <p v-if="!waiting.length" class="dxp-muted">{{ t("dx.vp.needsNone", "Nothing is waiting for you.") }}</p>
           <div v-else class="dxp-list">
             <dx-panel-visit v-for="b in waiting.slice(0, 4)" :key="b.id" :booking="b" :vendor-id="vendorId" show-when @changed="$emit('changed')" />
-            <router-link v-if="waiting.length > 4" class="dxp-link" to="/panel/bookings">{{ t("dx.vp.more", { one: "1 more", other: "{n} more" }, { n: waiting.length - 4 }) }}</router-link>
+            <router-link v-if="waiting.length > 4" class="dxp-link" :to="{ path: '/panel/bookings', query: { show: 'waiting' } }">{{ t("dx.vp.more", { one: "1 more", other: "{n} more" }, { n: waiting.length - 4 }) }}</router-link>
           </div>
         </section>
 
@@ -162,6 +167,7 @@ import {
   hourWord,
   isOpen,
   kindWord,
+  needsDoctor,
   longDay,
   monthCells,
   monthWord,
@@ -273,7 +279,7 @@ export default {
       return t("dx.vp.visitsToday", { one: "1 visit today, at {hour}", other: "{n} visits today, the first at {hour}" }, { n, hour: hourWord(first) });
     },
     waiting() {
-      return this.bookings.filter((b) => b.kind === "new").sort(this.byTime);
+      return this.bookings.filter(needsDoctor).sort(this.byTime);
     },
     week() {
       const end = addDays(this.today, 6);
@@ -316,8 +322,8 @@ export default {
     },
     upcoming() {
       return this.live
-        /* a new booking is already under "Needs you", and the chosen day's visits are listed under the month */
-        .filter((b) => isOpen(b) && b.kind !== "new" && b.date >= this.today && b.date !== this.day)
+        /* what waits for the doctor has its own list, and the chosen day's visits are listed under the month */
+        .filter((b) => isOpen(b) && !needsDoctor(b) && b.date >= this.today && b.date !== this.day)
         .sort(this.byTime)
         .slice(0, 5);
     },
@@ -357,6 +363,12 @@ export default {
     pick(date) {
       this.picked = date;
       this.shown = date.slice(0, 7);
+    },
+    /* the first figure: the month goes to today and comes into view */
+    showToday() {
+      this.pick(this.today);
+      const el = this.$refs.cal;
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     moveMonth(n) {
       this.shown = addMonths(this.month, n);

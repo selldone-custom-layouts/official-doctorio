@@ -41,12 +41,12 @@
     "port": 9330
   },
   "checks": {
-    "product": "747738",
-    "product2": "747644",
+    "product": "753973",
+    "product2": "753920",
     "category": "/listing/dentists",
     "search": "dentist",
     "article": "/blog",
-    "compare": "p747738_p747644",
+    "compare": "p753973_p753920",
     "i18nIgnore": "Find a specialist|Help|Health guides",
     "phoneMenu": 979,
     "walkAdd": ".dx-book-go"

@@ -30,12 +30,18 @@ export const REJECT_REASONS = [
   "SystemFault",
 ] as const;
 
+/** The three reasons the panel offers a doctor who cannot take a booking (each is one of Selldone's own). */
+export const DECLINE_REASONS = ["LackOfInventory", "LocationOutOfService", "ShopOwnerFault"] as const;
+
+/** Selldone's reason for a patient who did not come (the Vendor API has no other word for a no-show). */
+export const NO_SHOW = "UserNotResponding";
+
 export function rejectWord(code: string): string {
   switch (code) {
     case "LackOfInventory":
-      return t("dx.vp.rj.noTime", "No free time at this hour");
+      return t("dx.vp.rj.noTime2", "I am not free at this hour");
     case "UserNotResponding":
-      return t("dx.vp.rj.noAnswer", "The patient does not answer");
+      return t("dx.vp.rj.noShow", "The patient did not come");
     case "LocationOutOfService":
       return t("dx.vp.rj.area", "Outside the area I serve");
     case "PricingFault":
@@ -43,7 +49,7 @@ export function rejectWord(code: string): string {
     case "LegalRestriction":
       return t("dx.vp.rj.legal", "I am not allowed to take this visit");
     case "ShopOwnerFault":
-      return t("dx.vp.rj.clinic", "A mistake on the clinic's side");
+      return t("dx.vp.rj.clinic2", "The booking is a mistake on my side");
     case "CantAcceptCOD":
       return t("dx.vp.rj.cod", "I cannot take payment at the clinic");
     case "PaymentReturned":
@@ -118,20 +124,61 @@ export function kindWord(b: Booking): string {
     case "progress":
       return t("dx.vp.st.progress", "In progress");
     case "done":
-      return t("dx.vp.st.done", "Completed");
+      return t("dx.vp.st.done2", "Done");
     case "declined":
-      return t("dx.vp.st.declined", "Declined");
+      return b.rejected === NO_SHOW ? t("dx.vp.st.noShow", "Did not come") : t("dx.vp.st.declined", "Declined");
     default:
       return t("dx.vp.st.canceled", "Canceled");
   }
 }
 
-/** The one step the doctor takes next on a booking, as Selldone's delivery state. null when nothing is left. */
-export function nextStep(b: Booking): { to: Step; label: string } | null {
-  if (!isOpen(b)) return null;
-  if (b.kind === "new") return { to: "OrderConfirm", label: t("dx.vp.do.confirm", "Confirm") };
-  if (b.kind === "confirmed") return { to: "PreparingOrder", label: t("dx.vp.do.start", "Start visit") };
-  return { to: "ToCustomer", label: t("dx.vp.do.complete", "Complete visit") };
+/** Has the visit's day come (in the clinic's own day)? A booking with no hour counts as come. */
+export function dayHasCome(b: Booking): boolean {
+  return !b.date || b.date <= todayIn(b.timezone);
+}
+
+/** Has the visit's hour begun (in the clinic's own time)? A booking with no hour counts as begun. */
+export function hasStarted(b: Booking): boolean {
+  if (!b.date) return true;
+  const today = todayIn(b.timezone);
+  if (b.date !== today) return b.date < today;
+  return b.hour <= nowHourIn(b.timezone);
+}
+
+/**
+ * What a doctor can do on a booking now, as the panel offers it:
+ *  - confirm: a new booking whose hour has not begun;
+ *  - done: "Visit done", once the visit's day has come (or on a new booking whose hour has begun);
+ *  - noShow: "The patient did not come", once the hour has begun (Selldone's reject, which can be undone);
+ *  - decline: "I cannot take it", before the hour begins.
+ * Selldone takes a vendor order forward only (CheckQueue → OrderConfirm → PreparingOrder → ToCustomer, checked on
+ * the shop 24 Dec 2026: it refuses to skip a step and to go back), so "Visit done" is final and stays hidden
+ * until the visit's day.
+ */
+export function actionsOf(b: Booking): { confirm: boolean; done: boolean; noShow: boolean; decline: boolean } {
+  const fresh = b.kind === "new";
+  const held = b.kind === "confirmed" || b.kind === "progress";
+  const begun = hasStarted(b);
+  return {
+    confirm: fresh && !begun,
+    done: (held && dayHasCome(b)) || (fresh && begun),
+    noShow: (fresh || b.kind === "confirmed") && begun,
+    decline: (fresh || b.kind === "confirmed") && !begun,
+  };
+}
+
+/** Does this booking wait for the doctor: to confirm it, or to say how a visit whose hour has begun went? */
+export function needsDoctor(b: Booking): boolean {
+  if (b.kind === "new") return true;
+  return (b.kind === "confirmed" || b.kind === "progress") && hasStarted(b);
+}
+
+/** The delivery states "Visit done" walks through from where the booking stands (Selldone refuses to skip one). */
+export function statesToDone(b: Booking): Step[] {
+  if (b.kind === "new") return ["OrderConfirm", "PreparingOrder", "ToCustomer"];
+  if (b.kind === "confirmed") return ["PreparingOrder", "ToCustomer"];
+  if (b.kind === "progress") return ["ToCustomer"];
+  return [];
 }
 
 /** "Tue, Dec 29 · 10:00 – 11:00 AM" (the hour's range when the hour is shared), in the clinic's own day. */
@@ -302,6 +349,35 @@ export function weekRows(outputs: any): { day: string; hours: string; count: num
     }
     return { day, hours: runs.join(", "), count: list.length };
   });
+}
+
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+
+/** A day's open hours ([9,10,11,14,15]) as stretches from an hour to the end of the last one ([[9,12],[14,16]]).
+ *  The gap between two stretches is a break. Selldone keeps whole hours only (1 to 23 are offered here). */
+export function hoursToRanges(list: any): [number, number][] {
+  const hours: number[] = Array.isArray(list)
+    ? Array.from(new Set<number>(list.map(Number).filter((h: number) => Number.isInteger(h) && h >= 1 && h <= 23))).sort((x, y) => x - y)
+    : [];
+  const out: [number, number][] = [];
+  for (const h of hours) {
+    const last = out[out.length - 1];
+    if (last && last[1] === h) last[1] = h + 1;
+    else out.push([h, h + 1]);
+  }
+  return out;
+}
+
+/** The stretches of a day back to Selldone's list of hours (each hour once, in order). */
+export function rangesToHours(ranges: [number, number][]): number[] {
+  const set = new Set<number>();
+  for (const [from, to] of ranges || []) for (let h = Math.max(1, Number(from)); h < Math.min(24, Number(to)); h++) set.add(h);
+  return Array.from(set).sort((x, y) => x - y);
+}
+
+/** "9:00 AM – 12:00 PM, 2:00 PM – 5:00 PM" */
+export function rangesWord(ranges: [number, number][]): string {
+  return ranges.map(([from, to]) => `${dxHourLabel(from)} – ${dxHourLabel(to % 24)}`).join(", ");
 }
 
 export function dayWord(day: string): string {

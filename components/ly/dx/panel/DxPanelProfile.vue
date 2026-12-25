@@ -60,6 +60,7 @@
 
         <div class="dxp-form-foot">
           <p v-if="error" class="dxp-v-err" role="alert">{{ error }}</p>
+          <p v-else-if="dirty" class="dxp-unsaved" role="status"><i aria-hidden="true" class="dxp-savebar-dot"></i>{{ t("dx.vp.p.unsaved", "Not saved yet.") }}</p>
           <p v-else-if="saved" class="dxp-ok" role="status"><ly-icon name="check" />{{ t("dx.vp.p.saved", "Saved") }}</p>
           <button :disabled="busy || !dirty || !form.name" class="dxp-btn" type="submit">{{ busy ? t("dx.vp.p.saving", "Saving…") : t("dx.vp.p.save", "Save changes") }}</button>
         </div>
@@ -101,6 +102,7 @@ import { pictureOf, savePhoto, saveProfile } from "./dx-panel-api";
 import { initials } from "./dx-panel-data";
 import { BRAND } from "../../../kalio/kalio-brand";
 import { wordmarkWord } from "../../ly-wordmark";
+import { freeUnsaved, holdUnsaved } from "./dx-panel-unsaved";
 
 const FIELDS = ["name", "description", "email", "tel", "web", "address"];
 
@@ -114,7 +116,8 @@ export default {
   },
   emits: ["saved"],
   data() {
-    return { form: { name: "", description: "", email: "", tel: "", web: "", address: "" }, busy: false, error: "", saved: false, photoBusy: false, photoError: "" };
+    /* base: the details Selldone has (as the page gave them, or as the last Save sent them) */
+    return { form: { name: "", description: "", email: "", tel: "", web: "", address: "" }, base: {}, busy: false, error: "", saved: false, photoBusy: false, photoError: "" };
   },
   computed: {
     vendor() {
@@ -144,23 +147,45 @@ export default {
       return v?.slug && v?.id ? `/@${v.slug}-${v.id}` : "";
     },
     dirty() {
-      return !!this.vendor && FIELDS.some((k) => (this.form[k] || "") !== (this.vendor[k] || ""));
+      return !!this.vendor && FIELDS.some((k) => (this.form[k] || "") !== (this.base[k] || ""));
     },
   },
   watch: {
     "vendor.id": { immediate: true, handler: "fill" },
+    /* the same profile came again from Selldone (after a Save): it is the base now, and a form with no unsaved
+       work shows it as Selldone keeps it */
+    vendor(now, was) {
+      if (!now || !was || now.id !== was.id) return;
+      const held = this.dirty;
+      FIELDS.forEach((k) => (this.base[k] = now[k] || ""));
+      if (!held) FIELDS.forEach((k) => (this.form[k] = this.base[k]));
+    },
+    /* the page frame asks before the doctor leaves with an unsaved profile */
+    dirty: {
+      immediate: true,
+      handler(on) {
+        if (on) holdUnsaved("profile", () => this.save());
+        else freeUnsaved("profile");
+      },
+    },
+  },
+  beforeUnmount() {
+    freeUnsaved("profile");
   },
   methods: {
     t,
     initials,
     fill() {
       if (!this.vendor) return;
-      FIELDS.forEach((k) => (this.form[k] = this.vendor[k] || ""));
+      FIELDS.forEach((k) => (this.form[k] = this.base[k] = this.vendor[k] || ""));
       this.saved = false;
       this.error = "";
     },
+    /* true when Selldone took the profile; otherwise the sentence the doctor reads */
     async save() {
-      if (this.busy || !this.dirty) return;
+      if (!this.dirty) return true;
+      if (this.busy) return t("dx.vp.p.busy", "Your profile is being saved. Wait a moment.");
+      if (!this.form.name) return (this.error = t("dx.vp.p.nameFirst", "Write your name, then save."));
       this.busy = true;
       this.error = "";
       this.saved = false;
@@ -168,13 +193,17 @@ export default {
         const body = {};
         /* only what changed; an emptied field is sent as null (the name is never empty) */
         FIELDS.forEach((k) => {
-          if ((this.form[k] || "") !== (this.vendor[k] || "")) body[k] = this.form[k] || null;
+          if ((this.form[k] || "") !== (this.base[k] || "")) body[k] = this.form[k] || null;
         });
         await saveProfile(this.vendorId, body);
+        /* saved: the form is what Selldone has, before the page has read the profile again */
+        FIELDS.forEach((k) => (this.base[k] = this.form[k] || ""));
         this.saved = true;
         this.$emit("saved");
+        return true;
       } catch (e) {
         this.error = (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.p.saveErr", "The profile was not saved. Try again.");
+        return this.error;
       } finally {
         this.busy = false;
       }
