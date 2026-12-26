@@ -13,6 +13,11 @@
   then picks an exact time (10:30), and "patients at the same time" (capacity.hourly, per time) says how many may
   share one. Everything else on the product's outputs is sent back as it came.
 
+  The clinic's time zone (outputs.timezone, an IANA name) is the doctor's to choose too (1.3.2): the hours are
+  clock times in it and patients read it when they book. Seen on the shop 26 Dec 2026: Selldone takes today's IANA
+  names only (422 "must be a valid zone" for "Asia/Calcutta", which a browser still lists; dx-panel-data's zoneNow
+  renames those), and keeps the zone, like the length, while a visit is booked ahead.
+
   Confirming by hand (capacity.approval "manual") is not offered to a doctor: seen on the shop 26 Dec 2026, a
   vendor's Confirm changes the vendor's own order only, the patient's reservation stays "pending" until the
   marketplace confirms it, and the Vendor API has no call for that. A visit that is on manual already shows the
@@ -22,8 +27,25 @@
   <form class="dxp-hours" @submit.prevent="save">
     <section class="dxp-card">
       <h2>
-        <span>{{ t("dx.vp.weekHours", "Your week") }}</span><small v-if="timezone" class="dxp-muted">{{ t("dx.vp.tz", "Times in {timezone}", { timezone }) }}</small>
+        <span>{{ t("dx.vp.weekHours", "Your week") }}</span>
       </h2>
+
+      <!-- the clinic's time zone: the hours below are in it, and patients see it when they book -->
+      <label class="dxp-field dxp-hzone">
+        <span>{{ t("dx.vp.h.zone", "Time zone of your clinic") }}</span>
+        <select v-model="zone" :disabled="locked" class="dxp-in">
+          <option v-if="!zone" disabled value="">{{ t("dx.vp.h.zonePick", "Choose a time zone") }}</option>
+          <optgroup v-if="zoneTop.length" :label="t('dx.vp.h.zoneTop', 'Suggested')">
+            <option v-for="z in zoneTop" :key="'top-' + z.id" :value="z.id">{{ z.word }}</option>
+          </optgroup>
+          <optgroup v-for="g in zoneGroups" :key="g.region" :label="regionWord(g.region)">
+            <option v-for="z in g.zones" :key="z.id" :value="z.id">{{ z.word }}</option>
+          </optgroup>
+        </select>
+        <small v-if="locked" class="dxp-muted -small">{{ t("dx.vp.h.zoneLocked", { one: "1 visit is booked ahead. The time zone can change once no visit is waiting.", other: "{n} visits are booked ahead. The time zone can change once no visit is waiting." }, { n: upcoming }) }}</small>
+        <small v-else-if="zoneMoved" class="dxp-muted -small">{{ t("dx.vp.h.zoneMoved", "Your hours do not move: 9:00 AM stays 9:00 AM, now in {city} time. Patients see this after you save.", { city: zoneCityWord }) }}</small>
+        <small v-else class="dxp-muted -small">{{ t("dx.vp.h.zoneHint", "The hours below are in this time zone. Patients see it when they book.") }}</small>
+      </label>
 
       <div v-for="d in days" :key="d.day" :class="['dxp-hday', { '-off': !d.ranges.length }]">
         <b>{{ dayWord(d.day) }}</b>
@@ -129,7 +151,7 @@
 import LyIcon from "../../LyIcon.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { saveHours } from "./dx-panel-api";
-import { SLOT_LENGTHS, WEEKDAYS, dayWord, hourWord, hoursToRanges, longDay, rangesToHours, slotLength, slotStarts, timeWord, todayIn } from "./dx-panel-data";
+import { SLOT_LENGTHS, WEEKDAYS, dayWord, deviceZone, hourWord, hoursToRanges, longDay, rangesToHours, slotLength, slotStarts, timeWord, todayIn, zoneCity, zoneList, zoneWord } from "./dx-panel-data";
 import { say } from "./dx-panel-toast";
 import { freeUnsaved, holdUnsaved } from "./dx-panel-unsaved";
 
@@ -142,6 +164,8 @@ const read = (outputs) => ({
   ahead: outputs?.max_days_ahead == null || outputs.max_days_ahead === "" ? -1 : Math.max(0, Number(outputs.max_days_ahead) || 0),
   approval: outputs?.capacity?.approval === "manual" ? "manual" : "automatic",
   off: Array.isArray(outputs?.disabled) ? outputs.disabled.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d))).sort() : [],
+  /* the clinic's time zone, an IANA name (outputs.timezone) */
+  zone: typeof outputs?.timezone === "string" ? outputs.timezone : "",
 });
 
 export default {
@@ -162,11 +186,28 @@ export default {
     return { ...read(this.outputs), base: this.outputs, offDate: "", busy: false, error: "", fromHours: Array.from({ length: 23 }, (_, i) => i + 1) };
   },
   computed: {
-    timezone() {
-      return this.outputs?.timezone || "";
-    },
     today() {
-      return todayIn(this.timezone);
+      return todayIn(this.zone);
+    },
+    /* every zone the browser knows, under its part of the world (built once: the list does not change) */
+    zoneGroups() {
+      return zoneList(read(this.base).zone);
+    },
+    /* on top: the zone the visit has, and the zone of this device when it is another one */
+    zoneTop() {
+      const known = new Set(this.zoneGroups.flatMap((g) => g.zones.map((z) => z.id)));
+      const was = read(this.base).zone;
+      const here = deviceZone();
+      const top = [];
+      if (was) top.push({ id: was, word: zoneWord(was, true) });
+      if (here && here !== was && known.has(here)) top.push({ id: here, word: t("dx.vp.h.zoneHere", "{zone}: this device's time zone", { zone: zoneWord(here, true) }) });
+      return top;
+    },
+    zoneMoved() {
+      return !!this.zone && this.zone !== read(this.base).zone;
+    },
+    zoneCityWord() {
+      return this.zone === "UTC" ? "UTC" : zoneCity(this.zone);
     },
     firstOpen() {
       return (this.days.find((d) => d.ranges.length) || this.days[0]).day;
@@ -230,12 +271,13 @@ export default {
       if (this.notice > 0 || this.base?.min_notice_minutes != null) out.min_notice_minutes = this.notice;
       if (this.ahead >= 0) out.max_days_ahead = this.ahead;
       else delete out.max_days_ahead;
+      if (this.zone) out.timezone = this.zone;
       return out;
     },
     dirty() {
       const was = read(this.base);
-      const key = (v) => JSON.stringify({ d: v.days.map((d) => rangesToHours(d.ranges)), h: v.hourly, a: v.approval, o: v.off, s: v.slot, n: v.notice, f: v.ahead });
-      return key(was) !== key({ days: this.days, hourly: this.hourly, approval: this.approval, off: this.off, slot: this.slot, notice: this.notice, ahead: this.ahead });
+      const key = (v) => JSON.stringify({ d: v.days.map((d) => rangesToHours(d.ranges)), h: v.hourly, a: v.approval, o: v.off, s: v.slot, n: v.notice, f: v.ahead, z: v.zone });
+      return key(was) !== key({ days: this.days, hourly: this.hourly, approval: this.approval, off: this.off, slot: this.slot, notice: this.notice, ahead: this.ahead, zone: this.zone });
     },
   },
   watch: {
@@ -264,6 +306,23 @@ export default {
     hourWord,
     longDate(date) {
       return longDay(date) + ", " + date.slice(0, 4);
+    },
+    /* the first part of a zone's name ("America") as the head of its group */
+    regionWord(region) {
+      const words = {
+        Africa: t("dx.vp.h.zr.africa", "Africa"),
+        America: t("dx.vp.h.zr.america", "Americas"),
+        Antarctica: t("dx.vp.h.zr.antarctica", "Antarctica"),
+        Arctic: t("dx.vp.h.zr.arctic", "Arctic"),
+        Asia: t("dx.vp.h.zr.asia", "Asia"),
+        Atlantic: t("dx.vp.h.zr.atlantic", "Atlantic Ocean"),
+        Australia: t("dx.vp.h.zr.australia", "Australia"),
+        Europe: t("dx.vp.h.zr.europe", "Europe"),
+        Indian: t("dx.vp.h.zr.indian", "Indian Ocean"),
+        Pacific: t("dx.vp.h.zr.pacific", "Pacific Ocean"),
+        UTC: t("dx.vp.h.zr.utc", "Other"),
+      };
+      return words[region] || region;
     },
     untilHours(from) {
       return Array.from({ length: 24 - from }, (_, i) => from + 1 + i);
@@ -306,7 +365,15 @@ export default {
         this.$emit("saved", sent);
         return true;
       } catch (e) {
-        this.error = (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.h.saveErr", "The hours were not saved. Try again.");
+        /* a visit was booked ahead since the page was read: Selldone keeps the length and the time zone then */
+        const held = e && e.status === 422 && /upcoming reservations/i.test(String(e.message || "")) && (this.zoneMoved || this.slot !== read(this.base).slot);
+        /* a zone this browser lists and Selldone does not know */
+        const unknown = e && e.status === 422 && this.zoneMoved && /valid zone/i.test(String(e.message || ""));
+        this.error = held
+          ? t("dx.vp.h.heldErr", "Nothing was saved: a visit is booked ahead, so the length of a visit and the time zone cannot change yet. Put those two back and save again.")
+          : unknown
+            ? t("dx.vp.h.zoneErr", "Nothing was saved: this time zone is not known to Doctorio. Choose a nearby city with the same time.")
+            : (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.h.saveErr", "The hours were not saved. Try again.");
         return this.error;
       } finally {
         this.busy = false;

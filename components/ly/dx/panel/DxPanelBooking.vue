@@ -167,7 +167,7 @@
                   <span>{{ t("dx.vp.bill.fee", "Fee for this visit ({currency})", { currency: billing.currency || order.currency || "USD" }) }}</span>
                   <input v-model.number="fee" class="dxp-in" inputmode="decimal" min="0" step="0.01" type="number" />
                 </label>
-                <button :disabled="billBusy || !(feeNow > 0)" class="dxp-btn -full" type="submit"><ly-icon name="cash" />{{ t("dx.vp.bill.cash", "The patient paid me {amount} in cash", { amount: feeWord }) }}</button>
+                <button :disabled="billBusy || !(feeNow > 0)" class="dxp-btn -full" type="submit"><ly-icon name="cash" />{{ billBusy ? t("dx.vp.bill.busy", "Recording… a few seconds") : t("dx.vp.bill.cash", "The patient paid me {amount} in cash", { amount: feeWord }) }}</button>
                 <button v-if="!billing.bill" :disabled="billBusy || !(feeNow > 0)" class="dxp-btn -line -full" type="button" @click="settle(false)">{{ t("dx.vp.bill.send", "Put the bill on the patient's page") }}</button>
                 <p class="dxp-muted -small">{{ t("dx.vp.bill.hint", "Cash: Doctorio confirms what you report. A bill: the patient sees it on their booking page and can pay it there.") }}</p>
                 <p v-if="billError" class="dxp-v-err" role="alert">{{ billError }}</p>

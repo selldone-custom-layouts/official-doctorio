@@ -369,6 +369,111 @@ export function nowMinutesIn(timezone: string): number {
   }
 }
 
+/* ――― time zones (the visit product's outputs.timezone, an IANA name such as "America/Chicago") ――― */
+
+/* A browser still names some zones the old way ("Asia/Calcutta"); Selldone takes only today's IANA name
+   ("Asia/Kolkata") and answers 422 "must be a valid zone" to the old one (seen on the shop, 26 Dec 2026). */
+const ZONE_NOW: Record<string, string> = {
+  "Africa/Asmera": "Africa/Asmara",
+  "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
+  "America/Catamarca": "America/Argentina/Catamarca",
+  "America/Cordoba": "America/Argentina/Cordoba",
+  "America/Jujuy": "America/Argentina/Jujuy",
+  "America/Mendoza": "America/Argentina/Mendoza",
+  "America/Coral_Harbour": "America/Atikokan",
+  "America/Godthab": "America/Nuuk",
+  "America/Indianapolis": "America/Indiana/Indianapolis",
+  "America/Louisville": "America/Kentucky/Louisville",
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Pacific/Enderbury": "Pacific/Kanton",
+  "Pacific/Ponape": "Pacific/Pohnpei",
+  "Pacific/Truk": "Pacific/Chuuk",
+};
+
+/** Today's name of a zone, when this browser can tell the time in it (else the name as it came). */
+export function zoneNow(zone: string): string {
+  const now = ZONE_NOW[zone];
+  if (!now) return zone;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: now }).format();
+    return now;
+  } catch (e) {
+    return zone;
+  }
+}
+
+/** The zone of the device the panel is open on, "" when the browser does not say. */
+export function deviceZone(): string {
+  try {
+    return zoneNow(new Intl.DateTimeFormat().resolvedOptions().timeZone || "");
+  } catch (e) {
+    return "";
+  }
+}
+
+/** "America/Argentina/Buenos_Aires" → "Buenos Aires, Argentina"; "America/Chicago" → "Chicago". */
+export function zoneCity(zone: string): string {
+  const parts = String(zone || "")
+    .split("/")
+    .slice(1)
+    .map((p) => p.replace(/_/g, " "));
+  return parts.length ? parts.reverse().join(", ") : String(zone || "");
+}
+
+/** The zone's hours from GMT right now, as people write it: "GMT−6", "GMT+3:30", "GMT". "" when unknown. */
+export function zoneOffset(zone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(new Date());
+    return (parts.find((p) => p.type === "timeZoneName")?.value || "").replace("-", "−");
+  } catch (e) {
+    return "";
+  }
+}
+
+/** The zone's everyday name ("Central Time"), "" when the browser only has the offset or repeats the city. */
+export function zoneName(zone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date());
+    const name = parts.find((p) => p.type === "timeZoneName")?.value || "";
+    return /^GMT/.test(name) || name === zoneCity(zone) + " Time" ? "" : name;
+  } catch (e) {
+    return "";
+  }
+}
+
+/** "Chicago (GMT−6)"; with the everyday name: "Chicago, Central Time (GMT−6)". */
+export function zoneWord(zone: string, named = false): string {
+  if (!zone) return "";
+  const offset = zoneOffset(zone);
+  const name = named ? zoneName(zone) : "";
+  return (zone === "UTC" ? "UTC" : zoneCity(zone)) + (name ? ", " + name : "") + (offset && zone !== "UTC" ? " (" + offset + ")" : "");
+}
+
+/** Every zone the browser knows, as Selldone's own dashboard lists them (plus UTC), each under its part of the
+ *  world and in the order of the alphabet. `keep` is a zone that must be in the list (the one the visit has). */
+export function zoneList(keep = ""): { region: string; zones: { id: string; word: string }[] }[] {
+  let ids: string[] = [];
+  try {
+    ids = (Intl as any).supportedValuesOf("timeZone");
+  } catch (e) {
+    ids = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Paris", "Asia/Dubai", "Asia/Tehran", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney"];
+  }
+  const all = [...new Set([...ids.map(zoneNow), "UTC", keep].filter((z) => z && !/^Etc\//.test(z)))];
+  const groups: Record<string, { id: string; word: string }[]> = {};
+  for (const id of all) {
+    const region = id.includes("/") ? id.split("/")[0] : "UTC";
+    (groups[region] = groups[region] || []).push({ id, word: zoneWord(id) });
+  }
+  return Object.keys(groups)
+    .sort((a, b) => (a === "UTC" ? 1 : b === "UTC" ? -1 : a.localeCompare(b)))
+    .map((region) => ({ region, zones: groups[region].sort((a, b) => a.word.localeCompare(b.word)) }));
+}
+
 export function addDays(date: string, n: number): string {
   const d = new Date(date + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);

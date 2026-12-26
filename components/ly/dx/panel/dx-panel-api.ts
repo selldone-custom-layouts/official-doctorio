@@ -23,7 +23,8 @@
  *                                                                schedule_editable (may this vendor set the hours)
  *   POST   /vendors/{v}/products/{p}/outputs                     { outputs }: the week's hours, the length of a visit
  *                                                                (slot_minutes), the notice, how far ahead, the
- *                                                                places per time, the approval, the days off
+ *                                                                places per time, the approval, the days off,
+ *                                                                the clinic's time zone (timezone)
  *   GET    /vendors/{v}/accounts/{a}/transactions                the wallet's ledger
  *   GET    /vendors/{v}/payments                                 payouts from the marketplace
  *   GET    /vendors/{v}/payout-requests                          the doctor's requests for a payout

@@ -100,7 +100,7 @@ import LyIcon from "../../LyIcon.vue";
 import DxPanelHoursEdit from "./DxPanelHoursEdit.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { dxMoney } from "../dx-data";
-import { dayWord, isOpen, slotLength, todayIn, weekRows } from "./dx-panel-data";
+import { dayWord, isOpen, slotLength, todayIn, weekRows, zoneWord } from "./dx-panel-data";
 import { panelUnsaved } from "./dx-panel-unsaved";
 
 export default {
@@ -141,7 +141,7 @@ export default {
             /* a visit paid online may take only a part at booking (the offer's price under the fee) */
             deposit: o.product.pricing !== "AGREEMENT" && Number(o.price) > 0 && Number(o.price) < Number(o.raw_price) ? dxMoney(o.price, o.currency) : "",
             enable: !!o.enable,
-            timezone: out?.timezone || "",
+            timezone: out?.timezone ? zoneWord(out.timezone, true) : "",
             places: Math.max(1, Number(out?.capacity?.hourly) || 1),
             manual: out?.capacity?.approval === "manual",
             week: weekRows(out),
