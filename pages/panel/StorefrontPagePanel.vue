@@ -128,7 +128,7 @@
           @changed="reloadBookings"
         />
         <dx-panel-bookings v-else-if="section === 'bookings'" :bookings="bookings" :loading="loading" :vendor-id="vendorId" @changed="reloadBookings" />
-        <dx-panel-hours v-else-if="section === 'hours'" :loading="loading" :offers="offers" :selldone-panel="selldonePanel" :vendor-id="vendorId" @saved="reloadOffers" />
+        <dx-panel-hours v-else-if="section === 'hours'" :bookings="bookings" :loading="loading" :offers="offers" :selldone-panel="selldonePanel" :vendor-id="vendorId" @saved="reloadOffers" />
         <dx-panel-earnings v-else-if="section === 'earnings'" :data="data" :loading="loading" :vendor-id="vendorId" />
         <dx-panel-profile v-else-if="section === 'profile'" :data="data" :selldone-panel="selldonePanel" :vendor-id="vendorId" @saved="reloadVendor" />
         <dx-panel-today v-else :bookings="bookings" :data="data" :loading="loading" :offers="offers" :vendor-id="vendorId" @changed="reloadBookings" />
@@ -183,8 +183,8 @@ import { BRAND } from "../../components/kalio/kalio-brand";
 import { wordmarkWord } from "../../components/ly/ly-wordmark";
 import { DX_PANEL } from "../../components/ly/dx/panel/dx-panel.config";
 import { finishSignIn, hasClient, session, signOut, startSignIn } from "../../components/ly/dx/panel/dx-panel-auth";
-import { demoId, getVendor, listBookings, listOffers, listVendors, ownsProduct, pictureOf, readDemo } from "../../components/ly/dx/panel/dx-panel-api";
-import { initials, needsDoctor, toBooking } from "../../components/ly/dx/panel/dx-panel-data";
+import { demoId, getVendor, listBookings, listOffers, listVendors, pictureOf, readDemo } from "../../components/ly/dx/panel/dx-panel-api";
+import { initials, needsDoctor, slotLength, toBooking } from "../../components/ly/dx/panel/dx-panel-data";
 import { hush, panelBus, panelToast, undoNow } from "../../components/ly/dx/panel/dx-panel-toast";
 import { panelUnsaved } from "../../components/ly/dx/panel/dx-panel-unsaved";
 
@@ -259,7 +259,13 @@ export default {
       return pictureOf(this.vendor.icon, 128);
     },
     bookings() {
-      return this.orders.map(toBooking);
+      /* the length of each visit product's times (a booking's list row does not carry it) */
+      const lengths = {};
+      for (const o of this.offers) {
+        const id = o?.product?.id || o?.product_id;
+        if (id) lengths[String(id)] = slotLength(o?.product?.outputs);
+      }
+      return this.orders.map((o) => toBooking(o, lengths));
     },
     waiting() {
       return this.bookings.filter(needsDoctor).length;
@@ -495,7 +501,6 @@ export default {
       if (data.status === "fulfilled") this.data = data.value;
       if (orders.status === "fulfilled") this.orders = orders.value;
       if (offers.status === "fulfilled") this.offers = openOffers(offers.value);
-      this.markOwn(run);
       if (bad) this.loadError = t("dx.vp.partErr", "Some of the panel could not load.");
       this.loading = false;
     },
@@ -510,25 +515,12 @@ export default {
         if (e && e.status === 401) this.fail(e);
       }
     },
-    /* Which visits are the doctor's own product (Selldone lets a vendor set the hours of those only)? Asked after
-       the page is up, so a slow answer never holds the panel back. */
-    async markOwn(run) {
-      const v = this.vendorId;
-      for (const o of this.offers) {
-        const id = o?.product?.id || o?.product_id;
-        if (!id || o?.product?.outputs?.type !== "APPOINTMENT") continue;
-        const own = await ownsProduct(v, id).catch(() => false);
-        if (run !== this.run) return;
-        if (own) this.offers = this.offers.map((x) => (x === o || x.id === o.id ? { ...x, own: true } : x));
-      }
-    },
     async reloadOffers() {
       const run = this.run;
       try {
         const offers = openOffers(await listOffers(this.vendorId));
         if (run !== this.run) return;
-        const own = new Set(this.offers.filter((o) => o.own).map((o) => o.id));
-        this.offers = offers.map((o) => (own.has(o.id) ? { ...o, own: true } : o));
+        this.offers = offers;
       } catch (e) {
         if (e && e.status === 401) this.fail(e);
       }

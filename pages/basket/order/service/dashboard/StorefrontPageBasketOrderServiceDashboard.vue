@@ -17,10 +17,11 @@
   Confirmation, Preparation, Delivered: Basket.ServiceOrderStates, read from the order's delivery_state) in visit
   words: Booking received (Request received while the clinic reviews it), Confirmed, Visit in progress, Visit completed; a cancelled or rejected order, or one whose
   every reservation was released, shows no step as reached and says so. Each line shows the specialist, the visit's
-  day and time (the hour as a window when the hour is shared), the reservation's own state (the line's
+  day and time (with its minute; a whole hour that several patients share reads as a window), the reservation's own state (the line's
   service_reservation.status: time held while payment is pending, waiting for the clinic's confirmation, time
   confirmed, cancelled and released) and the patient's answers (visit type, reason, …) from the line's message; the
-  address shows only when the order carries one (a home visit). Then the Payments block (what was charged at booking,
+  address shows only when the order carries one (a home visit). Then what the clinic wrote to the patient (the
+  order's service_messages, sent from the specialist panel), the Payments block (what was charged at booking,
   a booking deposit when the visit was booked with one, and every bill the clinic issues afterwards, each payable
   with Selldone's own bill payment: DxOrderPayments), the messages, and Selldone's own returns and withdrawal with their
   own behaviour. Selldone's own service row (tasks, rental dates, a subscription, a charge) shows only for lines that
@@ -70,6 +71,20 @@
             <span v-if="vendorOf(it)" class="dx-note" data-shop-text>{{ t("dx.od.by", "Provided by {name}", { name: vendorOf(it) }) }}</span>
           </div>
           <b v-if="!awaitsFee(it)" class="dx-od-p money">{{ priceOf(it) }}</b>
+        </li>
+      </ul>
+    </section>
+
+    <!-- what the clinic wrote to the patient about this booking: Selldone's service_messages on the order (the doctor's
+         messages from the specialist panel, oldest first). Read-only here; the chat below is where the patient writes. -->
+    <section v-if="clinicNotes.length" :aria-label="t('dx.od.fromClinic', 'Messages from the clinic')" class="dx-box dx-od-msgs">
+      <h2 class="dx-t">{{ t("dx.od.fromClinic", "Messages from the clinic") }}</h2>
+      <ul class="dx-od-notes">
+        <li v-for="(m, i) in clinicNotes" :key="i">
+          <p data-shop-text dir="auto">{{ m.text }}</p>
+          <small
+            ><template v-if="m.about"><bdi data-shop-text>{{ m.about }}</bdi> · </template><time v-if="m.when" :datetime="m.at">{{ m.when }}</time></small
+          >
         </li>
       </ul>
     </section>
@@ -202,6 +217,20 @@ export default {
         const form = (ServiceTypes as any)?.[it.product?.outputs?.type]?.form;
         return !(dxIsVisit(it) && Array.isArray(form) && form.length === 1 && form[0] === "reserve");
       });
+    },
+    /* the clinic's messages to the patient (the order's service_messages: { item_id, text, sent_at }); with several
+       visits in one booking each message names its visit; the time is shown in the reader's own time zone */
+    clinicNotes() {
+      const list = Array.isArray(this.basket?.service_messages) ? this.basket.service_messages : [];
+      const lines = this.basket?.items || [];
+      const fmt = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      return list
+        .filter((m) => m && typeof m.text === "string" && m.text.trim())
+        .map((m) => {
+          const at = new Date(m.sent_at);
+          const line = lines.length > 1 ? lines.find((it) => it.id === m.item_id) : null;
+          return { text: m.text.trim(), at: String(m.sent_at || ""), when: isNaN(at.getTime()) ? "" : fmt.format(at), about: String(line?.product?.title || "") };
+        });
     },
     /* an address is on the order only for a home visit */
     address() {

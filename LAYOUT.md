@@ -364,7 +364,7 @@ it. A decline is `reject` with one of Selldone's ten reasons and can be undone; 
 marketplace cancels the order with the patient. A note is the order timeline's `note`, seen by the vendor, the team
 and the marketplace, not by the patient.
 
-**Not in the Vendor API, so not in the panel.** Setting the fee on a booking, bills and marking a cash payment (the
+**Not in the Vendor API, so not in the panel (until 1.3.0, see "Selldone's service marketplace update" below).** Setting the fee on a booking, bills and marking a cash payment (the
 marketplace's `process_center` only: the panel shows the order's money state); a guest patient's name, email or phone
 (the order has no buyer and `receiver_info` is the shop's warehouse: the panel says "Guest patient" and that Doctorio
 reaches the patient); messages to the patient; product reviews and questions (the listing's messages and reviews
@@ -443,6 +443,65 @@ takes to read the hours again, and work typed in that second is kept. The save b
 dots; the question from a section link, the wordmark, the profile switcher and the phone's tabs; each of its three
 answers; Escape; a Save from the bar followed at once by a link (no question); the profile with an emptied name
 ("Write your name, then save."); a `beforeunload` event is refused while a form holds work. The console stayed empty.
+
+**Selldone's service marketplace update (1.3.0, 26 Dec 2026).** Selldone shipped what the reports of 24 Dec asked
+for; each point was called on the shop first (`SELLDONE-MISSING-FEATURES.md` in the workspace has the answers) and
+the marketplace's options `vendor_service_billing`, `vendor_service_guest_contact`, `vendor_service_messages` and
+`vendor_service_schedule` were turned on. What the Layout does with it:
+
+- *A visit of 15, 20, 30, 45 or 60 minutes.* The hours editor has "Length of a visit" (`outputs.slot_minutes`), with
+  the first times of the first open day as a patient will read them; "Patients at the same time"
+  (`capacity.hourly`, now the places of one time) replaces "Patients per hour"; "When patients can book" sets the
+  latest a patient can book (`min_notice_minutes`) and how far ahead (`max_days_ahead`). Selldone refuses a new
+  length while visits are booked ahead (422), so the choice is disabled then and says why. Whether the editor shows
+  is Selldone's own word on the inventory row (`schedule_editable`), which replaced the product read of 1.2.2.
+  "I confirm each one" is no longer offered: a vendor's Confirm does not confirm the patient's reservation (seen on
+  SS-74: the vendor order went to OrderConfirm, the patient's order stayed CheckQueue with the reservation pending),
+  and only the marketplace can; a visit already on manual keeps the card so its doctor can go back.
+- *The patient picks an exact time.* `DxBooking.vue` builds the day's times by Selldone's rule (`dx-data.ts`
+  `dxDaySlots`: the times follow one another through hours open in a row and start again after a closed hour; notice,
+  days ahead, days off and clock changes applied; the same answers as Selldone's own helper over 19,008 cases), reads
+  the places of each time from `service-capacity` (`date:HH` and `date:HH:mm` keys) and saves
+  `preferences.appointment { date, hour, minute }`. The cart, the checkout, the visit page, My visits and "next
+  available" print that minute. A guest's visit cart asks for a name (`receiver_info.name`), so the doctor gets a
+  name with the phone and the email.
+- *The doctor's panel reads times, not hours.* A booking carries its start in minutes and its length (the
+  reservation's own start and end on the full order, else the length the booking box wrote, else the visit's);
+  Today lists the chosen day time by time (free times in a row read as one line on a visit shorter than an hour) and
+  counts the week's open places by time.
+- *Visit done and Did not come, one press, five minutes to undo.* `closeVisit`: `ToCustomer` or `CustomerNoShow`
+  in one call on a confirmed booking (a new one is confirmed first; `list` goes with OrderConfirm only). Selldone
+  answers a `service_outcome` whose `outcome_id` an Undo names; the line of feedback, the card and the booking's
+  page offer Undo until `undo_until`. A no-show is its own kind ("Did not come") and no longer a reject; rejects of
+  that kind from before are still read. Selldone takes a no-show only once the visit's time has come.
+- *Who is coming.* The patient's name, phone (a `tel:` link) and email (`mailto:`) from the buyer, or for a guest
+  from `guest_contact` (Selldone shares it while the booking is open), and the number the patient was given
+  (`customer_label`, SS-…) on the card and the page. The bookings list has a search by that number, the name, the
+  phone or the email.
+- *The visit's money.* Where `service_billing` allows it, the booking's page has one field (the fee) and one
+  button, "The patient paid me {amount} in cash": it sets the price when it changed, creates the bill and reports
+  the cash; "Put the bill on the patient's page" stops after the bill. A reported payment reads "Doctorio checks it"
+  until the marketplace confirms it. Undo is refused by Selldone once cash was reported.
+- *A message to the patient.* A box on the booking's page (`service/messages`, up to 30, no email or text is
+  sent); the patient reads it on the visit page under "Messages from the clinic" (`service_messages`).
+- *A payout request.* Earnings has "Ask for a payout" per wallet, the whole balance filled in, one open request
+  at a time (`payout-requests`).
+- *On a phone* the booking's next step and its money come before the long reading.
+
+Not drawn, because the API gives nothing for it: a no-show and a reported cash payment on the patient's own page
+(the bill stays PENDING there and still offers to pay online); a notification of a new booking; breaks other than
+leaving hours out. Not changed: the panel's OAuth client keeps its long-lived token (Selldone now lets a client be
+set to 5 to 240 minutes).
+
+Tested. On the dev server's saved answers (`panel-demo-fixtures.cjs` in the workspace adds bookings in the new
+shape), at 1280 and 375: the hours editor (each length, the lock with bookings ahead, the sample times, the two
+rules), Today time by time, the search (number, name, phone), Visit done with Undo from the line and from the card,
+Did not come, the booking's page (contact, message, the cash button, the bill), a payout request; no horizontal
+scroll. Against Selldone itself on the test bookings: every call the panel makes (a 30-minute visit set and read
+back; the lock's 422; confirm, ToCustomer, Undo, CustomerNoShow; price, bill, cash report, message; a payout
+request of USD 1) and two guest bookings on half hours from the dev server (SS-72, SS-74). Not tested: the panel
+signed in on the live shop; the marketplace confirming a cash receipt; a marketplace-owned visit with
+`vendor_service_schedule`.
 
 **The demo on the dev server.** `/panel?demo=<vendor id>` opens the panel on saved answers of the same calls
 (`dev-fixtures/panel/`, ignored by git; copied from the workspace's `data/vendor-panel-fixtures`, the four doctors with
@@ -565,11 +624,14 @@ The first run (1.1.0) found the guides' cover with square corners inside its car
 | 1.2.2 | 24 Dec 2026 | 66 | 1106 | The panel in plain steps for a doctor ("Visit done" and "Did not come" in one press, "I cannot take it" in two, a line of feedback, clickable figures, one name for the waiting list) and an hours editor for a visit that is the doctor's own product |
 | 1.2.3 | 24 Dec 2026 | 66 | 1107 | The panel leaves a retired visit (a disabled offer) out while the doctor has an open one; the checks run on the doctors' own visit products |
 | 1.2.4 | 25 Dec 2026 | 66 | 1108 | Unsaved hours (and an unsaved profile) cannot be missed: a filled save bar that follows the window, a "Not saved" tag and dot, and one question before the doctor leaves the page (save and go on, leave without saving, keep editing) |
+| 1.3.0 | 26 Dec 2026 | 66 | 1109 | Selldone's service marketplace update in use: visits of 15 to 60 minutes with an exact time for the patient, the latest booking and how far ahead; in the panel one press for "Visit done" and "Did not come" with five minutes to undo, the patient's contact and booking number with a search, the fee, a bill and cash received, a message to the patient, a payout request |
 | 1.2.0 | 24 Dec 2026 | 66 | 1100 | The specialist panel at `/panel`: a doctor's own panel on Selldone's Vendor API (today hour by hour, bookings with confirm, start, complete and decline, notes, hours and fee, wallet, profile), signed in with the vendor's Selldone account; "For specialists" in the footer |
 
+- 1.3.0 (26 Dec 2026): deploy 1109, release 01MARZ4HXX1AK7QHNPDEZX88RC; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist, uploaded at the first try (log: `release-1.3.0.log`). Checked as written under "Selldone's service marketplace update": the dev server's saved answers at 1280 and 375, every new call against Selldone on the test bookings, two guest bookings on half hours. Not run: the fast checks; the panel signed in on the live shop.
 - 1.2.4 (25 Dec 2026): deploy 1108, release 01MAPYJRVW2C34ZERH7S9K9H9V; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist, uploaded at the first try (log: `release-1.2.4.log`). Pinned on domain 1306 and as the shop's default. On the live shop the page loads this release and its files carry the new words and styles (the panel's chunk, the shared `ly` chunk, `shop.css`). Not done on the live shop: the signed-in walk through the question, because the built-in browser's Selldone sign-in had ended (the authorize step went to selldone.com's login page). No fast checks were run for this release; the new parts were measured on the dev server (white on the attention colour, and the reverse on the bar's Save).
 - 1.2.3 (24 Dec 2026): deploy 1107, release 01MAMJSQ7ASS27ZN5HDMN49AS2; server verify true (js_match and css_match), `PROD-CHECK OK` on the doctors' own visit products, zip matches dist (logs: `release-1.2.3.log`, `release-1.2.3-upload.log`). The first upload was cut by the connection during the CLI's 2FA check (the CLI logged out, the guard restored the login); the retry passed. No fast checks were run for this release (the change is three lines of the panel's frame).
 - 1.2.2 (24 Dec 2026): deploy 1106, release 01MAMCF0SADFWR2JVA5PQW65EH; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (logs: `release-1.2.2.log`, `release-1.2.2-upload.log`). The first upload stopped at the CLI's 2FA prompt and left the saved login empty; the kit's upload guard restored it from its backup and the next try passed without a code (one more try before it was cut by the connection, nothing registered). Fast checks on dev before it: 63 states could not be read because Google's Arabic font did not load on this connection ("a stylesheet did not load"); every state that loaded had 0 findings.
+- Official Layouts list and GitHub (25 Dec 2026): entry 30 moved to deploy 1108 (1.2.4), its text and gallery unchanged; the public repo's `main` carries one commit for 1.2.4 (1.2.2 and 1.2.3 are described in its message); the wiki pages had no change.
 - Official Layouts list (24 Dec 2026): entry 30 (`selldone.com/custom-layouts/doctorio`) published with deploy 1101 (1.2.1); a paragraph on the specialist panel added to its description and one gallery image (the panel's Today page, 24 of 24 images).
 - 1.2.1 (24 Dec 2026): deploy 1101, release 01MAKHMPXJWEH0Y2FH1XPW6HN3; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (log: `release-1.2.1.log`; the upload was cut twice by this machine's connection, ECONNRESET after about 30 s, with no version registered, and passed on the third try: `release-1.2.1-upload.log`); fast checks on dev before it: ring, card-edge, contrast, shape TOTAL 0.
 - 1.2.0 (24 Dec 2026): deploy 1100, release 01MAJM8YTBB2GE32FQF22VZZT2; server verify true (js_match and css_match), `PROD-CHECK OK`, zip matches dist (log: `release-1.2.0.log`); fast checks on dev before it: ring, card-edge, contrast, shape TOTAL 0.

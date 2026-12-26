@@ -8,7 +8,7 @@
  */
 import { reactive } from "vue";
 import {
-  getAppointmentHours,
+  getAppointmentDate,
   getServiceClock,
   getServiceTimezone,
 } from "@selldone/components-vue/storefront/product/service/service-appointment";
@@ -237,7 +237,7 @@ export async function dxProduct(shop: string, productId: number | string) {
   return unwrap(data).product || null;
 }
 
-/** Live remaining seats per hour: { "2026-12-08:09": 2, … } */
+/** Live remaining seats per time: { "2026-12-08:09": 2, "2026-12-08:09:30": 2, … } (a time on the hour has no minute) */
 export async function dxCapacity(shop: string, productId: number | string, date: string) {
   /* the SDK copy of this Layout (the base's modules) is older than the endpoint: same address as the newer builder */
   const url =
@@ -250,9 +250,125 @@ export async function dxCapacity(shop: string, productId: number | string, date:
   return data?.remaining && typeof data.remaining === "object" ? data.remaining : null;
 }
 
-/** Key of one hour in the service-capacity response. */
-export function dxCapacityKey(date: string, hour: number): string {
-  return `${date}:${String(hour).padStart(2, "0")}`;
+/** Key of one time in the service-capacity response: "date:HH" on the hour, "date:HH:MM" otherwise (HH is 01–24). */
+export function dxCapacityKey(date: string, slot: number): string {
+  const { hour, minute } = dxSlotParts(slot);
+  const key = `${date}:${String(hour).padStart(2, "0")}`;
+  return minute ? `${key}:${String(minute).padStart(2, "0")}` : key;
+}
+
+/** The places the clinic set for one time: the time's own exception, else its hour's, else the default per time. */
+export function dxSeats(outputs: any, date: string, slot: number): number {
+  const { hour, minute } = dxSlotParts(slot);
+  const key = `${date}:${String(hour).padStart(2, "0")}`;
+  const over = outputs?.capacity?.overrides;
+  return Number(over?.[`${key}:${String(minute).padStart(2, "0")}`] ?? over?.[key] ?? outputs?.capacity?.hourly);
+}
+
+//―――――――――――――――――――――― Appointment times (Selldone's slot rule) ――――――――――――――――――――
+
+/*
+  A visit can be shorter than an hour (Selldone, 26 Dec 2026). The visit's product says how:
+
+    outputs.slot_minutes         15, 20, 30, 45 or 60 (60 when it is not set)
+    outputs.min_notice_minutes   a time closer than this to now cannot be booked
+    outputs.max_days_ahead       the last bookable day, counted from today on the clinic's clock (0 = today only)
+
+  outputs.days still holds whole hours per weekday; the times of a day are cut from them: each unbroken run of open
+  hours starts a fresh sequence (9, 10, 11 open with 45 minutes gives 9:00, 9:45, 10:30, 11:15; a time never runs
+  into a closed hour). The rule below is Selldone's own storefront's (service-appointment.ts: appointmentSlots and
+  getAppointmentHours); it is written out here because the base's copy of that helper is from before the slots.
+
+  A time is a decimal hour on the clinic's clock: 10.5 is 10:30, 24 is midnight at the start of the day (the native
+  hour 24). A cart or order line keeps it as preferences.appointment = { date, hour, minute } (the minute only for
+  a visit shorter than an hour), and the capacity answer names it "date:HH" or "date:HH:MM".
+*/
+export const DX_SLOT_LENGTHS = [15, 20, 30, 45, 60];
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The visit's length in minutes: one of Selldone's five, 60 when the product names none. */
+export function dxSlotMinutes(outputs: any): number {
+  const n = Number(outputs?.slot_minutes);
+  return DX_SLOT_LENGTHS.includes(n) ? n : 60;
+}
+
+/** The hour (1–24) and the minute of a time. */
+export function dxSlotParts(slot: number): { hour: number; minute: number } {
+  const total = Math.round(Number(slot) * 60);
+  return { hour: Math.floor(total / 60), minute: ((total % 60) + 60) % 60 };
+}
+
+/** The time a line keeps ({ hour, minute }) as a decimal hour. */
+export function dxSlotOf(appointment: any): number {
+  return Number(appointment?.hour) + (Number(appointment?.minute) || 0) / 60;
+}
+
+/** The times cut from a weekday's open hours (1–24), in the day's order from midnight. */
+export function dxSlotsOf(hours: any, duration = 60): number[] {
+  if (!Array.isArray(hours) || !DX_SLOT_LENGTHS.includes(duration)) return [];
+  const open = hours.map(Number);
+  const slots: number[] = [];
+  let next = 0;
+  for (let hour = 0; hour < 24; hour++) {
+    const end = (hour + 1) * 60;
+    if (!open.includes(hour || 24)) {
+      next = end;
+      continue;
+    }
+    while (next + duration <= end) {
+      slots.push((Math.floor(next / 60) || 24) + (next % 60) / 60);
+      next += duration;
+    }
+  }
+  return slots;
+}
+
+/**
+ * The times of one day a patient can still book: the weekday's hours cut by the visit's length, without a day off,
+ * a day too far ahead, a time that has started or is closer than the notice the clinic asks, and a time the clock
+ * change of that day makes missing or double. Whether a place is left is the capacity endpoint's to say.
+ */
+export function dxDaySlots(outputs: any, day: string, now = Date.now()): number[] {
+  const timezone = getServiceTimezone(outputs);
+  const date = getAppointmentDate(day);
+  if (!timezone || !date) return [];
+  if (Array.isArray(outputs.disabled) && outputs.disabled.some((v: any) => getAppointmentDate(typeof v === "string" ? v.slice(0, 10) : v) === date)) return [];
+  const clock = getServiceClock(timezone, now);
+  if (date < clock.date) return [];
+  const ahead = outputs.max_days_ahead;
+  if (ahead != null && ahead !== "" && Number.isFinite(Number(ahead)) && Date.parse(date) - Date.parse(clock.date) > Number(ahead) * 86400000) return [];
+  const hours = outputs.days?.[WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]];
+  if (!Array.isArray(hours)) return [];
+  const length = dxSlotMinutes(outputs);
+  const notice = Math.max(0, Number(outputs.min_notice_minutes) || 0) * 60000;
+  const formatter = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const local = (instant: number): Record<string, string> => Object.fromEntries(formatter.formatToParts(instant).map(({ type, value }) => [type, value]));
+  const noon = Date.parse(`${date}T12:00:00Z`);
+  /* the zone's offsets around this day: one, or two on a day the clocks change */
+  const offsets = new Set(
+    [-86400000, 0, 86400000].map((delta) => {
+      const l = local(noon + delta);
+      return Date.UTC(Number(l.year), Number(l.month) - 1, Number(l.day), Number(l.hour), Number(l.minute)) - (noon + delta);
+    }),
+  );
+  const open = (slot: number): boolean => {
+    const { hour: h24, minute } = dxSlotParts(slot);
+    const hour = h24 % 24;
+    const wall = Date.parse(date) + (hour * 60 + minute) * 60000;
+    const matches = [...offsets]
+      .map((offset) => wall - offset)
+      .filter((instant) => {
+        const l = local(instant);
+        return `${l.year}-${l.month}-${l.day}` === date && Number(l.hour) === hour && Number(l.minute) === minute;
+      });
+    if (matches.length !== 1 || matches[0] <= now || matches[0] < now + notice) return false;
+    if (offsets.size === 1) return true;
+    /* a time may end exactly at a clock change, never run across it */
+    const last = local(matches[0] + (length - 1) * 60000);
+    return Number(last.hour) * 60 + Number(last.minute) === hour * 60 + minute + length - 1;
+  };
+  return dxSlotsOf(hours, length).filter(open);
 }
 
 //―――――――――――――――――――――― The directory, shared by the shell and the pages ――――――――――――――――――――
@@ -298,16 +414,18 @@ export function dxFaces(shop: string, categoryId: number | string): Promise<stri
 
 //―――――――――――――――――――――― Appointment labels ――――――――――――――――――――
 
-/** Native appointment hours are 1–24 on the clinic's wall clock (24 = midnight). */
+/** A time on the clinic's wall clock in words: 10 is "10:00 AM", 10.5 is "10:30 AM" (native hours are 1–24, 24 = midnight). */
 export function dxHourLabel(hour: number): string {
-  const h = ((hour % 24) + 24) % 24;
-  return `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
+  const total = Math.round(Number(hour) * 60);
+  const h = ((Math.floor(total / 60) % 24) + 24) % 24;
+  const m = ((total % 60) + 60) % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** "10:00 – 11:00 AM", "11:00 AM – 12:00 PM" */
-export function dxHourRange(hour: number): string {
+/** "10:00 – 11:00 AM", "11:00 AM – 12:00 PM"; with a length in minutes, "10:30 – 11:00 AM" */
+export function dxHourRange(hour: number, minutes = 60): string {
   const from = dxHourLabel(hour);
-  const to = dxHourLabel(hour + 1);
+  const to = dxHourLabel(Number(hour) + minutes / 60);
   return from.slice(-2) === to.slice(-2) ? `${from.slice(0, -3)} – ${to}` : `${from} – ${to}`;
 }
 
@@ -368,26 +486,40 @@ export function dxVisitPast(line: any, shop?: string): boolean {
   const ap = line.preferences.appointment;
   try {
     const zone = String(ap.timezone || dxVisitProduct(line, shop)?.outputs?.timezone || "") || undefined;
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
     const get = (k: string) => parts.find((x) => x.type === k)?.value || "";
     const today = `${get("year")}-${get("month")}-${get("day")}`;
     const day = String(ap.date).slice(0, 10);
-    return day < today || (day === today && Number(ap.hour) <= Number(get("hour")));
+    /* the native hour 24 is midnight at the start of the booked day */
+    return day < today || (day === today && (Number(ap.hour) % 24) * 60 + (Number(ap.minute) || 0) <= Number(get("hour")) * 60 + Number(get("minute")));
   } catch {
     return false;
   }
 }
 
 /**
- * "Tue, Dec 15 · 10:00 AM", or the hour as a window ("10:00 – 11:00 AM") when several patients share it
- * (the platform books the hour, the clinic confirms the minute).
+ * A line's visit shares a whole hour with other patients: it was booked by the hour (the line keeps no minute and
+ * the visit is not shorter than an hour) and the clinic takes several patients in that hour. The clinic then
+ * confirms the minute, so the patient reads the hour as a window. A visit with a length of its own has its time.
+ */
+export function dxVisitShared(line: any, shop?: string): boolean {
+  const ap = line?.preferences?.appointment;
+  if (!ap || ap.minute != null) return false;
+  const outputs = dxVisitProduct(line, shop)?.outputs;
+  /* Selldone keeps the length the visit was booked with on the line itself (appointment.slot_minutes) */
+  const length = DX_SLOT_LENGTHS.includes(Number(ap.slot_minutes)) ? Number(ap.slot_minutes) : dxSlotMinutes(outputs);
+  return length === 60 && Number(outputs?.capacity?.hourly) > 1;
+}
+
+/**
+ * "Tue, Dec 15 · 10:30 AM": the time the patient booked, with its minute. Only an hour that several patients share
+ * (dxVisitShared) reads as a window ("10:00 – 11:00 AM").
  */
 export function dxVisitWhen(line: any, shop?: string): string {
   if (!dxIsVisit(line)) return "";
   const ap = line.preferences.appointment;
-  const hour = Number(ap.hour);
-  const product = dxVisitProduct(line, shop);
-  const shared = Number(product?.outputs?.capacity?.hourly) > 1;
+  const hour = dxSlotOf(ap);
+  const shared = dxVisitShared(line, shop);
   /* the hours never break inside ("10:00 – 11:00" on one line and "AM" on the next, seen on a 375 px order page):
      a narrow line breaks after the day instead */
   /* a no-break space alone is not enough: a line may still break after a dash, so a word joiner follows it */
@@ -427,8 +559,8 @@ export function dxClinicTime(line: any, shop?: string): string {
   const date = `${part("year")}-${part("month")}-${part("day")}`;
   const hour = Number(part("hour")) % 24;
   const minute = Number(part("minute"));
-  if (date === String(ap.date) && hour === Number(ap.hour) && minute === 0) return "";
-  return `${dxDayLabel(date)} · ${hour % 12 === 0 ? 12 : hour % 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+  if (date === String(ap.date) && hour === Number(ap.hour) % 24 && minute === (Number(ap.minute) || 0)) return "";
+  return `${dxDayLabel(date)} · ${dxHourLabel(hour + minute / 60)}`;
 }
 
 /** The patient's answers saved with the line (the visit's own form): [{ k: "Visit type", v: "Video" }, …]. */
@@ -644,7 +776,7 @@ export function dxApproval(product: any): "automatic" | "manual" | "" {
 /** The one short line of the booking box and the cart: how this visit is confirmed ("" when nothing is known). */
 export function dxApprovalLine(product: any): string {
   const how = dxApproval(product);
-  if (how === "automatic") return t("dx.rs.autoLine", "This hour is reserved for you as soon as the booking is placed.");
+  if (how === "automatic") return t("dx.rs.autoLine", "This time is reserved for you as soon as the booking is placed.");
   if (how === "manual") return t("dx.rs.manualLine", "The clinic reviews the request and confirms the time.");
   return "";
 }
@@ -657,8 +789,8 @@ export function dxLineApprovalLine(line: any, shop?: string): string {
 /** One note for a whole cart (the drawer, the checkout's receipt): how its visits are confirmed ("" when unknown). */
 export function dxCartApprovalNote(lines: any[], shop?: string): string {
   const kinds = new Set((Array.isArray(lines) ? lines : []).filter(dxIsVisit).map((it) => dxApproval(dxVisitProduct(it, shop))).filter(Boolean));
-  if (kinds.size > 1) return t("dx.rs.mixedLine", "Some hours are reserved as soon as the booking is placed; for the others the clinic reviews the request first.");
-  if (kinds.has("automatic")) return t("dx.rs.autoLine", "This hour is reserved for you as soon as the booking is placed.");
+  if (kinds.size > 1) return t("dx.rs.mixedLine", "Some times are reserved as soon as the booking is placed; for the others the clinic reviews the request first.");
+  if (kinds.has("automatic")) return t("dx.rs.autoLine", "This time is reserved for you as soon as the booking is placed.");
   if (kinds.has("manual")) return t("dx.rs.manualLine", "The clinic reviews the request and confirms the time.");
   return "";
 }
@@ -716,9 +848,9 @@ const OPENING_LIVE_CHECKS = 2;
 export type DxOpening = { state: "open"; date: string; hour: number; offset: number; shared: boolean } | { state: "full" } | { state: "off" };
 
 /**
- * First bookable hour of a specialist, for the search results.
+ * First bookable time of a specialist, for the search results (`hour` is a decimal hour: 10.5 is 10:30).
  *
- * The profile names its visit (meta.product_id); the visit's schedule decides which hours exist and
+ * The profile names its visit (meta.product_id); the visit's schedule decides which times exist and
  * the service-capacity endpoint says whether seats are left. Only the first days that have hours are
  * checked live; after that the schedule is trusted (the booking step re-checks with the server).
  */
@@ -745,7 +877,7 @@ export function dxNextOpening(shop: string, itemId: number | string, marketplace
 
       for (let i = 0; i < OPENING_DAYS; i++) {
         const date = addDays(today, i);
-        const hours = getAppointmentHours(outputs, date, now);
+        const hours = dxDaySlots(outputs, date, now);
         if (!hours.length) continue;
 
         let hour: number | undefined = hours[0];
@@ -756,7 +888,7 @@ export function dxNextOpening(shop: string, itemId: number | string, marketplace
         }
         if (hour == null) continue;
 
-        return { state: "open", date, hour, offset: i, shared: Number(outputs.capacity?.hourly) > 1 };
+        return { state: "open", date, hour, offset: i, shared: dxSlotMinutes(outputs) === 60 && Number(outputs.capacity?.hourly) > 1 };
       }
       return { state: "full" };
     }),

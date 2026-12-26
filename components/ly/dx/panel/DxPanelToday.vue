@@ -103,11 +103,11 @@
         <p v-if="loading && !bookings.length && !offers.length" class="dxp-muted">{{ t("dx.vp.loading", "Loading…") }}</p>
         <p v-else-if="!slots.length" class="dxp-empty">{{ emptyLine }}</p>
         <div v-else class="dxp-tl">
-          <div v-for="s in slots" :key="s.hour" :class="['dxp-slot', { '-now': s.now }]">
-            <time>{{ hourWord(s.hour) }}</time>
+          <div v-for="s in slots" :key="s.at" :class="['dxp-slot', { '-now': s.now }]">
+            <time>{{ timeWord(s.at) }}</time>
             <div>
               <dx-panel-visit v-for="b in s.bookings" :key="b.id" :booking="b" :vendor-id="vendorId" @changed="$emit('changed')" />
-              <p v-if="!s.bookings.length" class="dxp-free">{{ t("dx.vp.free", "Free") }}<template v-if="s.left"> · {{ t("dx.vp.places", { one: "1 place open", other: "{n} places open" }, { n: s.left }) }}</template></p>
+              <p v-if="!s.bookings.length" class="dxp-free">{{ s.until ? t("dx.vp.freeUntil", "Free until {time}", { time: timeWord(s.until) }) : t("dx.vp.free", "Free") }}<template v-if="s.left"> · {{ t("dx.vp.places", { one: "1 place open", other: "{n} places open" }, { n: s.left }) }}</template></p>
               <p v-else-if="!s.past && s.left > 0 && s.inHours" class="dxp-free -more">{{ t("dx.vp.places", { one: "1 place open", other: "{n} places open" }, { n: s.left }) }}</p>
             </div>
           </div>
@@ -171,9 +171,12 @@ import {
   longDay,
   monthCells,
   monthWord,
-  nowHourIn,
+  nowMinutesIn,
   openHours,
   patientName,
+  placesAt,
+  timeKey,
+  timeWord,
   todayIn,
   visitType,
   weekdayHeads,
@@ -275,8 +278,8 @@ export default {
     todayLine() {
       const n = this.todayOpen.length;
       if (!n) return t("dx.vp.noneToday", "no visits today");
-      const first = Math.min(...this.todayOpen.map((b) => b.hour));
-      return t("dx.vp.visitsToday", { one: "1 visit today, at {hour}", other: "{n} visits today, the first at {hour}" }, { n, hour: hourWord(first) });
+      const first = Math.min(...this.todayOpen.map((b) => b.at));
+      return t("dx.vp.visitsToday", { one: "1 visit today, at {hour}", other: "{n} visits today, the first at {hour}" }, { n, hour: timeWord(first) });
     },
     waiting() {
       return this.bookings.filter(needsDoctor).sort(this.byTime);
@@ -289,36 +292,53 @@ export default {
       if (!this.outputs) return 0;
       let n = 0;
       for (let i = 0; i < 7; i++) {
-        const o = openHours(this.outputs, addDays(this.today, i));
-        n += o.hours.length * o.places;
+        const date = addDays(this.today, i);
+        for (const at of openHours(this.outputs, date).times) n += placesAt(this.outputs, date, at);
       }
       return n;
     },
     open() {
       return openHours(this.outputs, this.day);
     },
+    /* the chosen day, time by time: each time a patient can pick (by the visit's length) and each booked time */
     slots() {
       const mine = this.live.filter((b) => b.date === this.day);
-      const hours = Array.from(new Set([...this.open.hours, ...mine.map((b) => b.hour)])).sort((a, b) => a - b);
+      const times = Array.from(new Set([...this.open.times, ...mine.map((b) => b.at)]))
+        .filter((at) => at >= 0)
+        .sort((a, b) => a - b);
       const isToday = this.day === this.today;
-      const nowHour = isToday ? nowHourIn(this.timezone) : -1;
+      const nowAt = isToday ? nowMinutesIn(this.timezone) : -1;
       const gone = this.day < this.today;
-      return hours
-        .map((hour) => {
-          const bookings = mine.filter((b) => b.hour === hour);
-          const inHours = this.open.hours.includes(hour);
-          const past = gone || (isToday && hour < nowHour);
+      const length = this.open.length;
+      const rows = times
+        .map((at) => {
+          const bookings = mine.filter((b) => b.at === at);
+          const inHours = this.open.times.includes(at);
+          const past = gone || (isToday && at + length <= nowAt);
+          const places = inHours ? placesAt(this.outputs, this.day, at) : 0;
           return {
-            hour,
+            at,
+            until: 0,
             bookings,
             inHours,
-            left: inHours && !past ? Math.max(0, this.open.places - bookings.length) : 0,
+            left: inHours && !past ? Math.max(0, places - bookings.length) : 0,
             past,
-            now: hour === nowHour,
+            now: isToday && at <= nowAt && nowAt < at + length,
           };
         })
-        /* an hour that has passed with no booking says nothing: it is left out */
-        .filter((s) => !s.past || s.bookings.length);
+        /* a time that has passed with no booking, or one the calendar closed, says nothing: it is left out */
+        .filter((s) => s.bookings.length || (!s.past && s.left > 0));
+      if (length >= 60) return rows;
+      /* short visits: free times in a row read as one line ("Free until 10:30 · 6 places open") */
+      const out = [];
+      for (const s of rows) {
+        const last = out[out.length - 1];
+        if (last && !last.bookings.length && !s.bookings.length && !s.now && !last.now && (last.until || last.at + length) === s.at) {
+          last.until = s.at + length;
+          last.left += s.left;
+        } else out.push({ ...s });
+      }
+      return out;
     },
     upcoming() {
       return this.live
@@ -356,6 +376,7 @@ export default {
     t,
     longDay,
     hourWord,
+    timeWord,
     whenOf,
     kindWord,
     patientName,
@@ -374,7 +395,7 @@ export default {
       this.shown = addMonths(this.month, n);
     },
     byTime(a, b) {
-      return (a.date + String(a.hour).padStart(2, "0")).localeCompare(b.date + String(b.hour).padStart(2, "0"));
+      return timeKey(a).localeCompare(timeKey(b));
     },
     typeLine(list) {
       if (!list.length) return t("dx.vp.s.todayNone", "a free day so far");

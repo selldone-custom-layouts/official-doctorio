@@ -4,7 +4,8 @@
   The balance of each wallet account (vendor.accounts), the last 30 days against the 30 before (the vendor
   dashboard's performance: sales per currency, paid visits per day), the wallet's ledger (accounts' transactions:
   an order's credit, a payout's debit) and the payouts Doctorio has made (payments.list). A payout is made by the
-  marketplace: Selldone's Vendor API has no request for one, so there is no button for it.
+  marketplace; the doctor can ask for one (payout-requests: one open request per wallet, for an amount within its
+  balance; Selldone neither holds nor moves money by the request, the marketplace reviews it and pays).
 -->
 <template>
   <div class="dxp-page-in">
@@ -83,7 +84,31 @@
               </div>
             </li>
           </ul>
-          <p class="dxp-muted -small">{{ t("dx.vp.e.payoutsNote", "Doctorio pays out your wallet. There is nothing to request here.") }}</p>
+        </section>
+
+        <!-- ask Doctorio for a payout: one open request per wallet -->
+        <section v-for="a in wallets" :key="'ask-' + a.id" class="dxp-card">
+          <h2>{{ accounts.length > 1 ? t("dx.vp.po.titleCur", "Ask for a payout, {currency}", { currency: a.currency }) : t("dx.vp.po.title", "Ask for a payout") }}</h2>
+          <template v-if="a.open">
+            <p class="dxp-alert -soft">{{ t("dx.vp.po.open", "You asked for {amount} on {when}. Doctorio reviews it and pays you.", { amount: dxMoney(a.open.amount, a.open.currency), when: stamp(a.open.created_at) }) }}</p>
+          </template>
+          <p v-else-if="!(a.balance > 0)" class="dxp-muted">{{ t("dx.vp.po.none", "Your wallet is empty. You can ask for a payout once a visit is paid.") }}</p>
+          <form v-else class="dxp-bill" @submit.prevent="ask(a)">
+            <label class="dxp-field">
+              <span>{{ t("dx.vp.po.amount", "Amount ({currency}), up to {max}", { currency: a.currency, max: dxMoney(a.balance, a.currency) }) }}</span>
+              <input v-model.number="amounts[a.id]" :max="a.balance" class="dxp-in" inputmode="decimal" min="0" step="0.01" type="number" />
+            </label>
+            <button :disabled="busy || !(amounts[a.id] > 0) || amounts[a.id] > a.balance" class="dxp-btn -full" type="submit">{{ t("dx.vp.po.ask", "Ask Doctorio to pay me {amount}", { amount: amounts[a.id] > 0 ? dxMoney(amounts[a.id], a.currency) : "" }) }}</button>
+            <p class="dxp-muted -small">{{ t("dx.vp.po.hint", "Doctorio reviews the request and pays you. The money stays in your wallet until then.") }}</p>
+          </form>
+          <p v-if="errors[a.id]" class="dxp-v-err" role="alert">{{ errors[a.id] }}</p>
+          <ul v-if="a.past.length" class="dxp-rows">
+            <li v-for="r in a.past" :key="r.id">
+              <div>
+                <b class="money">{{ dxMoney(r.amount, r.currency) }}</b><span>{{ stamp(r.created_at) }} · {{ requestWord(r.status) }}</span>
+              </div>
+            </li>
+          </ul>
         </section>
 
         <section v-for="b in balances" :key="b.currency" class="dxp-card">
@@ -108,8 +133,9 @@
 import DxPanelBars from "./DxPanelBars.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { dxDayLabel, dxMoney } from "../dx-data";
-import { listPayouts, listTransactions } from "./dx-panel-api";
+import { askPayout, listPayoutRequests, listPayouts, listTransactions } from "./dx-panel-api";
 import { stamp } from "./dx-panel-data";
+import { say } from "./dx-panel-toast";
 
 export default {
   name: "DxPanelEarnings",
@@ -120,7 +146,7 @@ export default {
     vendorId: { type: [Number, String], required: true },
   },
   data() {
-    return { ledger: [], ledgerLoading: true, payouts: [], run: 0 };
+    return { ledger: [], ledgerLoading: true, payouts: [], requests: [], amounts: {}, errors: {}, busy: false, run: 0 };
   },
   computed: {
     accounts() {
@@ -167,9 +193,29 @@ export default {
     accountKey() {
       return this.accounts.map((a) => a.id).join(",");
     },
+    /* each wallet with its open payout request (Selldone allows one) and the answered ones */
+    wallets() {
+      return this.accounts.map((a) => {
+        const mine = this.requests.filter((r) => String(r.account_id) === String(a.id));
+        return {
+          id: a.id,
+          currency: a.currency,
+          balance: Number(a.balance) || 0,
+          open: mine.find((r) => r.status === "pending") || null,
+          past: mine.filter((r) => r.status !== "pending").slice(0, 3),
+        };
+      });
+    },
   },
   watch: {
     accountKey: { immediate: true, handler: "loadLedger" },
+    /* the amount field starts at the whole balance (what a doctor asks for most) */
+    wallets: {
+      immediate: true,
+      handler(list) {
+        for (const a of list) if (this.amounts[a.id] == null) this.amounts[a.id] = a.balance;
+      },
+    },
     vendorId: { immediate: true, handler: "loadPayouts" },
   },
   methods: {
@@ -194,10 +240,28 @@ export default {
       this.ledgerLoading = false;
     },
     async loadPayouts() {
+      const [payouts, requests] = await Promise.allSettled([listPayouts(this.vendorId), listPayoutRequests(this.vendorId)]);
+      this.payouts = payouts.status === "fulfilled" ? payouts.value : [];
+      this.requests = requests.status === "fulfilled" ? requests.value : [];
+    },
+    requestWord(status) {
+      if (status === "reviewed") return t("dx.vp.po.reviewed", "reviewed by Doctorio");
+      if (status === "declined") return t("dx.vp.po.declined", "not accepted");
+      return t("dx.vp.po.pending", "waiting for Doctorio");
+    },
+    async ask(a) {
+      const amount = Number(this.amounts[a.id]);
+      if (this.busy || !(amount > 0) || amount > a.balance) return;
+      this.busy = true;
+      this.errors = { ...this.errors, [a.id]: "" };
       try {
-        this.payouts = await listPayouts(this.vendorId);
+        const request = await askPayout(this.vendorId, a.id, a.currency, amount);
+        if (request) this.requests = [request, ...this.requests.filter((r) => r.id !== request.id)];
+        say(t("dx.vp.said.payout", "Asked. Doctorio reviews your payout."));
       } catch (e) {
-        this.payouts = [];
+        this.errors = { ...this.errors, [a.id]: (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.po.err", "The request was not sent. Try again.") };
+      } finally {
+        this.busy = false;
       }
     },
   },

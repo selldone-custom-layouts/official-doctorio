@@ -1564,3 +1564,30 @@ html .ly .ftr .fb-in .v-btn .v-btn__content > span,
 html .ly .ftr .fb-in .v-btn .v-btn__content > small {
   font-size: 11px !important;
 }
+
+/* ───────── what the clinic wrote to the patient on the visit's page (Selldone's service messages on the order) ───────── */
+.ly .dx-od-notes {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.ly .dx-od-notes li {
+  padding: 12px 14px;
+  border-radius: var(--ly-r-in);
+  background: var(--ly-act-soft);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-od-notes p {
+  margin: 0;
+  font: 400 15px/1.5 var(--ly-sans);
+  color: var(--ly-ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.ly .dx-od-notes small {
+  display: block;
+  margin-top: 4px;
+  font: 600 13px/1.4 var(--ly-sans);
+}

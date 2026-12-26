@@ -4,9 +4,12 @@
   The specialist's listing profile points at a SERVICE product (item.meta.product_id). That product
   carries Selldone's native appointment settings: outputs.timezone, outputs.days (bookable hours per
   weekday), outputs.disabled (blocked dates) and outputs.capacity.hourly. This component only draws
-  them differently; availability rules come from the platform helper used by the stock service form,
-  remaining seats come from the service-capacity endpoint, and the booking itself is a normal basket
-  item with preferences.appointment = { date, hour } added through the storefront mixin.
+  them differently; availability rules are Selldone's own (dx-data, "Appointment times": the day's times are
+  cut from the weekday's hours by the visit's length, outputs.slot_minutes, and limited by
+  outputs.min_notice_minutes and outputs.max_days_ahead), remaining seats come from the service-capacity
+  endpoint, and the booking itself is a normal basket item with preferences.appointment = { date, hour }
+  (and the minute, for a visit shorter than an hour) added through the storefront mixin. A time is kept
+  here as a decimal hour (10.5 is 10:30).
 
   Visit details (visit type, reason for visit, …) are the product's native "inputs": the clinic
   defines the fields on the visit, the patient's answers are stored as the basket item's message
@@ -81,6 +84,7 @@
         </div>
 
         <p v-if="!hours.length" class="dx-note">{{ t("dx.bk.noTimes", "No times left on this day.") }}</p>
+        <p v-else-if="slotMinutes < 60" class="dx-note">{{ t("dx.bk.each", "Each visit takes {n} minutes.", { n: slotMinutes }) }}</p>
 
         <template v-for="part in parts" :key="part.key">
           <div class="dx-part">{{ part.title }}</div>
@@ -230,7 +234,6 @@
 <script lang="ts">
 import {
   formatAppointmentRequest,
-  getAppointmentHours,
   getServiceClock,
   getServiceTimezone,
 } from "@selldone/components-vue/storefront/product/service/service-appointment";
@@ -240,7 +243,7 @@ import AuthMixin from "@selldone/components-vue/mixin/auth/AuthMixin.ts";
 import NotificationService from "@selldone/components-vue/plugins/notification/NotificationService.ts";
 import LyIcon from "../LyIcon.vue";
 import { t } from "../../kalio/i18n/kalio-i18n";
-import { DX_DEPOSIT_KEY, dxApproval, dxApprovalLine, dxCapacity, dxCapacityKey, dxDayLabel, dxDepositNote, dxHourLabel, dxHourRange, dxIsAgreed, dxIsDeposit, dxMoney, dxOffer, dxPayWhere, dxProduct } from "./dx-data";
+import { DX_DEPOSIT_KEY, dxApproval, dxApprovalLine, dxCapacity, dxCapacityKey, dxDayLabel, dxDaySlots, dxDepositNote, dxHourLabel, dxHourRange, dxIsAgreed, dxIsDeposit, dxMoney, dxOffer, dxPayWhere, dxProduct, dxSeats, dxSlotMinutes, dxSlotOf, dxSlotParts } from "./dx-data";
 import type { DxDepositNote } from "./dx-data";
 
 declare const window: any;
@@ -287,8 +290,9 @@ export default {
     timer: null as any,
     month: "" as string, // YYYY-MM
     date: null as string | null,
+    /** the chosen time, a decimal hour on the clinic's clock (10.5 is 10:30) */
     hour: null as number | null,
-    /** Hour to select once the watcher of a restored date has run. */
+    /** Time to select once the watcher of a restored date has run. */
     restoreHour: null as number | null,
     remaining: null as Record<string, number> | null,
     capacityLoading: false,
@@ -319,8 +323,19 @@ export default {
     firstMonth(): string {
       return this.today.slice(0, 7);
     },
+    /** The visit's length in minutes (Selldone's slot_minutes: 15, 20, 30, 45 or 60). */
+    slotMinutes(): number {
+      return dxSlotMinutes(this.outputs);
+    },
     lastMonth(): string {
-      return this.addMonths(this.firstMonth, MONTHS_AHEAD);
+      const far = this.addMonths(this.firstMonth, MONTHS_AHEAD);
+      /* a clinic that takes bookings only so many days ahead: the calendar ends in that day's month */
+      const ahead = this.outputs?.max_days_ahead;
+      if (ahead == null || ahead === "" || !Number.isFinite(Number(ahead)) || !this.today) return far;
+      const last = new Date(`${this.today}T12:00:00Z`);
+      last.setUTCDate(last.getUTCDate() + Math.max(0, Number(ahead)));
+      const month = last.toISOString().slice(0, 7);
+      return month < far ? month : far;
     },
     canGoBack(): boolean {
       return this.month > this.firstMonth;
@@ -342,12 +357,13 @@ export default {
       for (let i = 0; i < first.getUTCDay(); i++) out.push({ key: `p${i}`, date: null, day: 0, open: false });
       for (let d = 1; d <= count; d++) {
         const date = `${this.month}-${String(d).padStart(2, "0")}`;
-        out.push({ key: date, date, day: d, open: getAppointmentHours(this.outputs, date, this.now).length > 0 });
+        out.push({ key: date, date, day: d, open: dxDaySlots(this.outputs, date, this.now).length > 0 });
       }
       return out;
     },
+    /** The chosen day's times (decimal hours), by Selldone's slot rule. */
     hours(): number[] {
-      return this.date ? getAppointmentHours(this.outputs, this.date, this.now) : [];
+      return this.date ? dxDaySlots(this.outputs, this.date, this.now) : [];
     },
     /** Su Mo Tu … in the visitor's language (4 Jan 1970 was a Sunday). */
     weekdayNames(): string[] {
@@ -365,12 +381,17 @@ export default {
     hourlyCapacity(): boolean {
       return this.outputs?.capacity?.hourly != null;
     },
+    /** The clinic takes several patients at one time (Selldone's places per time). */
+    multi(): boolean {
+      return Number(this.outputs?.capacity?.hourly) > 1;
+    },
     /**
-     * Several patients share one bookable hour (e.g. three 20-minute visits). The platform books the
-     * hour, not the minute, so the patient is shown the hour as a window instead of a start time.
+     * Several patients share one whole hour (three 20-minute visits set up as "3 per hour", from before a visit
+     * could be shorter than an hour). The platform then books the hour, not the minute, so the patient is shown
+     * the hour as a window. A visit with its own length (slot_minutes under 60) is booked at its exact time.
      */
     shared(): boolean {
-      return Number(this.outputs?.capacity?.hourly) > 1;
+      return this.multi && this.slotMinutes === 60;
     },
     isMarketplace(): boolean {
       return (this as any).getShop()?.model === BusinessModel.MARKETPLACE.code;
@@ -444,6 +465,8 @@ export default {
       return note && this.offer ? dxMoney(note.fee - this.offer.price, note.currency || undefined) : "";
     },
     sessionLabel(): string {
+      /* the visit's own length when the clinic set one; else the profile's, else the hour that is booked */
+      if (this.slotMinutes < 60) return t("dx.bk.minutes", "{n} min", { n: this.slotMinutes });
       const n = Number(this.sessionMin);
       return Number.isFinite(n) && n > 0 ? t("dx.bk.minutes", "{n} min", { n }) : t("dx.bk.hourSlot", "1 hour slot");
     },
@@ -486,7 +509,7 @@ export default {
     savedLabel(): string | null {
       /* the time the cart holds, in the box's own words (the platform helper's text when the line has no usable hour) */
       const ap = this.basketItem?.preferences?.appointment;
-      if (ap?.date && Number.isFinite(Number(ap.hour))) return dxDayLabel(String(ap.date)) + ", " + (this.shared ? dxHourRange(Number(ap.hour)) : dxHourLabel(Number(ap.hour)));
+      if (ap?.date && Number.isFinite(Number(ap.hour))) return dxDayLabel(String(ap.date)) + ", " + (this.shared && ap.minute == null ? dxHourRange(Number(ap.hour)) : dxHourLabel(dxSlotOf(ap)));
       return formatAppointmentRequest(ap, undefined);
     },
     needsLogin(): boolean {
@@ -578,7 +601,7 @@ export default {
         const count = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
         for (let d = 1; d <= count; d++) {
           const date = `${month}-${String(d).padStart(2, "0")}`;
-          if (getAppointmentHours(this.outputs, date, this.now).length) {
+          if (dxDaySlots(this.outputs, date, this.now).length) {
             this.month = month;
             this.date = date;
             return;
@@ -678,7 +701,7 @@ export default {
       }
       this.clearPending();
       if (!this.bookable || !saved || !(Date.now() - Number(saved.ts) < PENDING_TTL_MS)) return false;
-      if (typeof saved.date !== "string" || !getAppointmentHours(this.outputs, saved.date, this.now).includes(saved.hour)) {
+      if (typeof saved.date !== "string" || !dxDaySlots(this.outputs, saved.date, this.now).includes(saved.hour)) {
         return false;
       }
       const month = saved.date.slice(0, 7);
@@ -716,8 +739,7 @@ export default {
       }
     },
     configuredSeats(hour: number): number {
-      const key = dxCapacityKey(this.date as string, hour);
-      return Number(this.outputs.capacity?.overrides?.[key] ?? this.outputs.capacity?.hourly);
+      return dxSeats(this.outputs, this.date as string, hour);
     },
     seatsLeft(hour: number): number | null {
       if (!this.hourlyCapacity) return null;
@@ -729,9 +751,9 @@ export default {
       const left = this.seatsLeft(hour);
       return left != null && !(left >= 1);
     },
-    /** Shown only when someone already booked into this hour and the number is live. */
+    /** Shown only when someone already booked into this time and the number is live. */
     leftLabel(hour: number): string {
-      if (!this.shared || !this.remaining) return "";
+      if (!this.multi || !this.remaining) return "";
       const left = this.seatsLeft(hour);
       return left != null && left >= 1 && left < this.configuredSeats(hour) ? t("dx.bk.left", "{n} left", { n: left }) : "";
     },
@@ -756,7 +778,9 @@ export default {
         return;
       }
 
-      const preferences: Record<string, any> = { appointment: { date: this.date, hour: this.hour } };
+      /* Selldone's cart protocol: whole clock parts; the minute only for a visit shorter than an hour */
+      const at = dxSlotParts(this.hour as number);
+      const preferences: Record<string, any> = { appointment: { date: this.date, hour: at.hour, ...(this.slotMinutes < 60 ? { minute: at.minute } : {}) } };
       /* deposit mode: the fee the patient was shown stays with the line (see dx-data, "Booking deposit") */
       if (this.depositNote) preferences[DX_DEPOSIT_KEY] = { ...this.depositNote };
       this.busy = true;

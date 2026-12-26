@@ -3,10 +3,11 @@
 
   The vendor's inventory row of the visit (inventory.list): the fee (raw_price), whether the visit can be booked
   (enable), and the visit product's appointment settings (product.outputs: the week's hours, the time zone, the
-  places per hour and whether a booking is approved by hand). Selldone lets a vendor change the hours only of a
-  product the vendor owns: for such a visit the page is the editor (DxPanelHoursEdit: the week as "from … to …",
-  breaks, patients per hour, days off); for a visit that belongs to the directory it shows the hours and says who
-  changes them.
+  length of a visit, the places per time and whether a booking is approved by hand). The row itself says whether
+  this vendor may set the hours (schedule_editable: the vendor's own product, or the directory's product when the
+  marketplace lets its only seller keep the calendar): then the page is the editor (DxPanelHoursEdit: the week as
+  "from … to …", breaks, the length of a visit, when patients can book, days off); otherwise it shows the hours and
+  says who changes them.
 -->
 <template>
   <div class="dxp-page-in">
@@ -25,7 +26,7 @@
 
     <template v-for="o in rows" v-else :key="o.id">
       <!-- the doctor's own visit: the week is theirs to set -->
-      <dx-panel-hours-edit v-if="o.own" :outputs="o.outputs" :product-id="o.productId" :vendor-id="vendorId" @saved="$emit('saved')" />
+      <dx-panel-hours-edit v-if="o.own" :can-approve="o.mine" :outputs="o.outputs" :product-id="o.productId" :upcoming="o.upcoming" :vendor-id="vendorId" @saved="$emit('saved')" />
 
     <div v-else class="dxp-cols">
       <section class="dxp-card">
@@ -56,7 +57,9 @@
             </template>
             <dt>{{ t("dx.vp.payHow", "Payment") }}</dt>
             <dd>{{ o.agreed ? t("dx.vp.payClinic", "At the clinic") : o.deposit ? t("dx.vp.payDeposit", "A deposit online, the rest at the clinic") : t("dx.vp.payOnline", "Online at booking") }}</dd>
-            <dt>{{ t("dx.vp.perHour", "Patients per hour") }}</dt>
+            <dt>{{ t("dx.vp.h.length", "Length of a visit") }}</dt>
+            <dd>{{ o.length === 60 ? t("dx.vp.h.len60", "1 hour") : t("dx.vp.h.lenN", "{n} min", { n: String(o.length) }) }}</dd>
+            <dt>{{ t("dx.vp.h.together", "Patients at the same time") }}</dt>
             <dd>{{ o.places }}</dd>
             <dt>{{ t("dx.vp.approval", "New bookings") }}</dt>
             <dd>{{ o.manual ? t("dx.vp.approvalManual", "Wait for your confirmation") : t("dx.vp.approvalAuto", "Take the hour at once") }}</dd>
@@ -97,7 +100,7 @@ import LyIcon from "../../LyIcon.vue";
 import DxPanelHoursEdit from "./DxPanelHoursEdit.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { dxMoney } from "../dx-data";
-import { dayWord, weekRows } from "./dx-panel-data";
+import { dayWord, isOpen, slotLength, todayIn, weekRows } from "./dx-panel-data";
 import { panelUnsaved } from "./dx-panel-unsaved";
 
 export default {
@@ -106,6 +109,7 @@ export default {
   props: {
     vendorId: { type: [Number, String], default: "" },
     offers: { type: Array, default: () => [] },
+    bookings: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
     selldonePanel: { type: String, default: "" },
   },
@@ -119,11 +123,18 @@ export default {
         .filter((o) => o?.product)
         .map((o) => {
           const out = o.product.outputs && o.product.outputs.type === "APPOINTMENT" ? o.product.outputs : null;
+          const productId = o.product.id || o.product_id;
+          const today = todayIn(out?.timezone || "");
           return {
             id: o.id,
-            /* the visit is the doctor's own product (the frame asks Selldone): the hours can be set here */
-            own: !!o.own && !!out,
-            productId: o.product.id || o.product_id,
+            /* Selldone says on the row whether this vendor may set the visit's hours */
+            own: o.schedule_editable === true && !!out,
+            /* the doctor's own product: the approval of new bookings is theirs to choose too */
+            mine: String(o.product.vendor_id || "") === String(this.vendorId),
+            /* visits of this product still ahead: Selldone keeps the length of a visit while there are any */
+            upcoming: this.bookings.filter((b) => isOpen(b) && String(b.line?.product_id) === String(productId) && b.date >= today).length,
+            length: slotLength(out),
+            productId,
             outputs: out,
             fee: dxMoney(o.raw_price, o.currency),
             agreed: o.product.pricing === "AGREEMENT",

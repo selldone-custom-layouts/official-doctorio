@@ -7,9 +7,16 @@
   owns (products.outputs.set), so this editor is shown for such a visit and the page stays read-only otherwise.
 
   The doctor does not see lists of hours: each day is "from … to …", once or several times; the gap between two
-  stretches is a break (lunch). Selldone has no visit shorter than its hour: a patient picks an hour, and "patients
-  per hour" says how many share it, which the editor says in plain words. Everything else on the product's outputs
-  is sent back as it came.
+  stretches is a break (lunch). Since Selldone's update of 26 Dec 2026 the product also keeps the length of a visit
+  (slot_minutes: 15, 20, 30, 45 or 60; Selldone's own dashboard locks it while visits are booked ahead, and so does
+  this editor), how late a patient may still book (min_notice_minutes) and how far ahead (max_days_ahead); a patient
+  then picks an exact time (10:30), and "patients at the same time" (capacity.hourly, per time) says how many may
+  share one. Everything else on the product's outputs is sent back as it came.
+
+  Confirming by hand (capacity.approval "manual") is not offered to a doctor: seen on the shop 26 Dec 2026, a
+  vendor's Confirm changes the vendor's own order only, the patient's reservation stays "pending" until the
+  marketplace confirms it, and the Vendor API has no call for that. A visit that is on manual already shows the
+  card, so its doctor can go back to "Booked at once".
 -->
 <template>
   <form class="dxp-hours" @submit.prevent="save">
@@ -44,14 +51,42 @@
 
     <div class="dxp-stack">
       <section class="dxp-card">
-        <h2>{{ t("dx.vp.perHour", "Patients per hour") }}</h2>
+        <h2>{{ t("dx.vp.h.length", "Length of a visit") }}</h2>
+        <div :aria-label="t('dx.vp.h.length', 'Length of a visit')" class="dxp-seg" role="group">
+          <button v-for="n in lengths" :key="n" :aria-pressed="slot === n" :class="{ on: slot === n }" :disabled="locked && slot !== n" type="button" @click="slot = n">
+            {{ n === 60 ? t("dx.vp.h.len60", "1 hour") : t("dx.vp.h.lenN", "{n} min", { n: String(n) }) }}
+          </button>
+        </div>
+        <p v-if="locked" class="dxp-muted -small">{{ t("dx.vp.h.lenLocked", { one: "1 visit is booked ahead. The length can change once no visit is waiting.", other: "{n} visits are booked ahead. The length can change once no visit is waiting." }, { n: upcoming }) }}</p>
+        <p v-else-if="sample" class="dxp-muted -small">{{ t("dx.vp.h.lenSample", "Patients pick one of these times on {day}: {times}", { day: dayWord(firstOpen), times: sample }) }}</p>
+      </section>
+
+      <section class="dxp-card">
+        <h2>{{ t("dx.vp.h.together", "Patients at the same time") }}</h2>
         <div class="dxp-step">
           <button :aria-label="t('dx.vp.h.fewer', 'One fewer')" :disabled="hourly <= 1" type="button" @click="hourly--"><ly-icon name="minus" /></button>
           <b aria-live="polite">{{ hourly }}</b>
           <button :aria-label="t('dx.vp.h.oneMore', 'One more')" :disabled="hourly >= 12" type="button" @click="hourly++"><ly-icon name="plus" /></button>
-          <span>{{ t("dx.vp.h.about", "about {n} minutes each", { n: String(Math.round(60 / hourly)) }) }}</span>
+          <span>{{ hourly === 1 ? t("dx.vp.h.oneEach", "one patient per time") : t("dx.vp.h.nEach", "{n} patients can pick the same time", { n: String(hourly) }) }}</span>
         </div>
-        <p class="dxp-muted -small">{{ t("dx.vp.h.hourHint", "A patient picks an hour (10:00 to 11:00), not a minute. This number is how many patients can pick the same hour.") }}</p>
+        <p v-if="hourly > 1 && slot === 60" class="dxp-muted -small">{{ t("dx.vp.h.splitHint", "To give each patient a time of their own, choose a shorter visit above and set this to 1.") }}</p>
+        <p v-else class="dxp-muted -small">{{ t("dx.vp.h.togetherHint", "Keep 1 when you see one patient at a time.") }}</p>
+      </section>
+
+      <section class="dxp-card">
+        <h2>{{ t("dx.vp.h.rules", "When patients can book") }}</h2>
+        <label class="dxp-field">
+          <span>{{ t("dx.vp.h.notice", "The latest a patient can book") }}</span>
+          <select v-model.number="notice" class="dxp-in">
+            <option v-for="o in noticeOptions" :key="o.v" :value="o.v">{{ o.t }}</option>
+          </select>
+        </label>
+        <label class="dxp-field">
+          <span>{{ t("dx.vp.h.ahead", "How far ahead a patient can book") }}</span>
+          <select v-model.number="ahead" class="dxp-in">
+            <option v-for="o in aheadOptions" :key="o.v" :value="o.v">{{ o.t }}</option>
+          </select>
+        </label>
       </section>
 
       <section class="dxp-card">
@@ -68,10 +103,10 @@
         </ul>
       </section>
 
-      <section class="dxp-card">
+      <section v-if="canApprove && wasManual" class="dxp-card">
         <h2>{{ t("dx.vp.approval", "New bookings") }}</h2>
-        <label class="dxp-radio"><input v-model="approval" type="radio" value="automatic" /><span><b>{{ t("dx.vp.h.auto", "Booked at once") }}</b><small>{{ t("dx.vp.h.autoHint", "The patient gets the hour right away.") }}</small></span></label>
-        <label class="dxp-radio"><input v-model="approval" type="radio" value="manual" /><span><b>{{ t("dx.vp.h.manual", "I confirm each one") }}</b><small>{{ t("dx.vp.h.manualHint", "The hour is held until you press Confirm.") }}</small></span></label>
+        <label class="dxp-radio"><input v-model="approval" type="radio" value="automatic" /><span><b>{{ t("dx.vp.h.auto", "Booked at once") }}</b><small>{{ t("dx.vp.h.autoHint", "The patient gets the time right away.") }}</small></span></label>
+        <label class="dxp-radio"><input v-model="approval" type="radio" value="manual" /><span><b>{{ t("dx.vp.h.manual", "I confirm each one") }}</b><small>{{ t("dx.vp.h.manualHint2", "The patient waits until Doctorio confirms the time. Your Confirm here is not shown to the patient.") }}</small></span></label>
       </section>
     </div>
 
@@ -94,13 +129,17 @@
 import LyIcon from "../../LyIcon.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { saveHours } from "./dx-panel-api";
-import { WEEKDAYS, dayWord, hourWord, hoursToRanges, longDay, rangesToHours, todayIn } from "./dx-panel-data";
+import { SLOT_LENGTHS, WEEKDAYS, dayWord, hourWord, hoursToRanges, longDay, rangesToHours, slotLength, slotStarts, timeWord, todayIn } from "./dx-panel-data";
 import { say } from "./dx-panel-toast";
 import { freeUnsaved, holdUnsaved } from "./dx-panel-unsaved";
 
 const read = (outputs) => ({
   days: WEEKDAYS.map((day) => ({ day, ranges: hoursToRanges(outputs?.days?.[day]) })),
   hourly: Math.min(12, Math.max(1, Number(outputs?.capacity?.hourly) || 1)),
+  /* the length of a visit, the notice in minutes (0: none) and the days ahead (-1: no limit; Selldone's 0 is "today only") */
+  slot: slotLength(outputs),
+  notice: Math.max(0, Number(outputs?.min_notice_minutes) || 0),
+  ahead: outputs?.max_days_ahead == null || outputs.max_days_ahead === "" ? -1 : Math.max(0, Number(outputs.max_days_ahead) || 0),
   approval: outputs?.capacity?.approval === "manual" ? "manual" : "automatic",
   off: Array.isArray(outputs?.disabled) ? outputs.disabled.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d))).sort() : [],
 });
@@ -112,6 +151,10 @@ export default {
     vendorId: { type: [Number, String], required: true },
     productId: { type: [Number, String], required: true },
     outputs: { type: Object, default: null },
+    /* visits of this product that are booked ahead: Selldone keeps the length of a visit while there are any */
+    upcoming: { type: Number, default: 0 },
+    /* whether a booking is confirmed by hand is the product owner's setting (the doctor's own visit) */
+    canApprove: { type: Boolean, default: true },
   },
   emits: ["saved"],
   data() {
@@ -128,6 +171,51 @@ export default {
     firstOpen() {
       return (this.days.find((d) => d.ranges.length) || this.days[0]).day;
     },
+    lengths() {
+      return SLOT_LENGTHS;
+    },
+    wasManual() {
+      return this.base?.capacity?.approval === "manual";
+    },
+    locked() {
+      return this.upcoming > 0;
+    },
+    /* the first times of the first open day, as a patient will read them */
+    sample() {
+      const day = this.days.find((d) => d.ranges.length);
+      if (!day) return "";
+      const times = slotStarts(rangesToHours(day.ranges), this.slot);
+      const shown = times.slice(0, 5).map((m) => timeWord(m));
+      return shown.join(", ") + (times.length > shown.length ? " …" : "");
+    },
+    noticeOptions() {
+      const list = [
+        { v: 0, t: t("dx.vp.h.n0", "Right up to the visit's time") },
+        { v: 60, t: t("dx.vp.h.n60", "1 hour before") },
+        { v: 120, t: t("dx.vp.h.n120", "2 hours before") },
+        { v: 240, t: t("dx.vp.h.n240", "4 hours before") },
+        { v: 720, t: t("dx.vp.h.n720", "12 hours before") },
+        { v: 1440, t: t("dx.vp.h.n1440", "The day before (24 hours)") },
+        { v: 2880, t: t("dx.vp.h.n2880", "2 days before") },
+      ];
+      const was = read(this.base).notice;
+      if (!list.some((o) => o.v === was)) list.push({ v: was, t: t("dx.vp.h.nOther", "{n} minutes before", { n: String(was) }) });
+      return list.sort((a, b) => a.v - b.v);
+    },
+    aheadOptions() {
+      const list = [
+        { v: -1, t: t("dx.vp.h.a0", "No limit") },
+        { v: 7, t: t("dx.vp.h.a7", "1 week") },
+        { v: 14, t: t("dx.vp.h.a14", "2 weeks") },
+        { v: 30, t: t("dx.vp.h.a30", "1 month") },
+        { v: 60, t: t("dx.vp.h.a60", "2 months") },
+        { v: 90, t: t("dx.vp.h.a90", "3 months") },
+        { v: 180, t: t("dx.vp.h.a180", "6 months") },
+      ];
+      const was = read(this.base).ahead;
+      if (!list.some((o) => o.v === was)) list.push({ v: was, t: was === 0 ? t("dx.vp.h.aToday", "Today only") : t("dx.vp.h.aOther", "{n} days", { n: String(was) }) });
+      return list.sort((a, b) => a.v - b.v);
+    },
     /* what would be sent: the product's outputs as they came, with the week, the places, the approval and the days off */
     next() {
       const days = {};
@@ -135,14 +223,19 @@ export default {
         const hours = rangesToHours(d.ranges);
         if (hours.length) days[d.day] = hours;
       }
-      const out = { ...(this.base || {}), type: "APPOINTMENT", days, capacity: { ...(this.base?.capacity || {}), hourly: this.hourly, approval: this.approval } };
+      const out = { ...(this.base || {}), type: "APPOINTMENT", days, capacity: { ...(this.base?.capacity || {}), hourly: this.hourly, approval: this.canApprove ? this.approval : this.base?.capacity?.approval || this.approval } };
       if (this.off.length || Array.isArray(this.base?.disabled)) out.disabled = [...this.off];
+      /* the length is written once it is not Selldone's default hour (or the product already carries it) */
+      if (this.slot !== 60 || this.base?.slot_minutes != null) out.slot_minutes = this.slot;
+      if (this.notice > 0 || this.base?.min_notice_minutes != null) out.min_notice_minutes = this.notice;
+      if (this.ahead >= 0) out.max_days_ahead = this.ahead;
+      else delete out.max_days_ahead;
       return out;
     },
     dirty() {
       const was = read(this.base);
-      const key = (v) => JSON.stringify({ d: v.days.map((d) => rangesToHours(d.ranges)), h: v.hourly, a: v.approval, o: v.off });
-      return key(was) !== key({ days: this.days, hourly: this.hourly, approval: this.approval, off: this.off });
+      const key = (v) => JSON.stringify({ d: v.days.map((d) => rangesToHours(d.ranges)), h: v.hourly, a: v.approval, o: v.off, s: v.slot, n: v.notice, f: v.ahead });
+      return key(was) !== key({ days: this.days, hourly: this.hourly, approval: this.approval, off: this.off, slot: this.slot, notice: this.notice, ahead: this.ahead });
     },
   },
   watch: {

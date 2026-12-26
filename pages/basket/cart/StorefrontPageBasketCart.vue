@@ -241,6 +241,12 @@
                 <p v-else-if="has_guest_payment" class="co-p">{{ t("ly.co.forUpdates", "For the order updates. Checkout does not need an account.") }}</p>
                 <p v-else class="co-p">{{ t("ly.co.signInToOrder", "Sign in to place the order.") }}</p>
                 <div class="g2">
+                  <!-- Doctorio: a guest's name for the clinic (receiver_info.name) -->
+                  <div v-if="dxAskName" id="co-f-name" :class="['fld', 'f-name', { bad: nx_touched.name && !nx_name_ok }]">
+                    <label class="fl" for="co-name">{{ t("dx.co.name", "Your name") }}</label>
+                    <input id="co-name" :value="nx_name" autocomplete="name" class="inp" maxlength="80" name="name" type="text" @blur="nx_save_name" @input="nx_name = $event.target.value" />
+                    <span class="err">{{ t("dx.co.nameHint", "Add your name, so the clinic knows who is coming") }}</span>
+                  </div>
                   <div id="co-f-email" :class="['fld', 'f-email', { bad: nx_touched.email && !nx_email_ok }]">
                     <label class="fl" for="co-email">{{ t("ly.co.email", "Email") }}</label>
                     <input
@@ -263,6 +269,7 @@
                     <span class="err">{{ nx_phone ? t("ly.co.phoneBad", "Add a valid phone number") : t("ly.co.phoneHint", "Add a phone number") }}</span>
                   </div>
                 </div>
+                <p v-if="dxContactShared" class="co-p sm">{{ t("dx.co.shared", "The clinic sees your name, email and phone for this booking.") }}</p>
                 <p v-if="!user" class="co-p sm">
                   {{ t("ly.co.haveAccount", "Have an account?") }}
                   <a class="qlink in" href="#" @click.prevent="NeedLogin">{{ t("ly.co.signIn", "Sign in") }}</a>

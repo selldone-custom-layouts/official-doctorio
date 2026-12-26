@@ -199,6 +199,32 @@ export default {
         this.basket.receiver_info.phone = v;
       },
     },
+    /* Doctorio: a guest's name for the clinic (a clinic has to know who is coming). It is the receiver's name
+       (receiver_info.name), saved with the basket config like the phone: the fields Selldone's own cart writes for
+       a guest's service order, and the ones Selldone shows to the visit's doctor (the vendor order's guest_contact)
+       when the marketplace shares a guest's contact. A home visit has its name with its address, and a signed-in
+       patient has the account's. */
+    dxAskName(this: any): boolean {
+      return !this.user && !!this.has_guest_payment && !!this.isService && !this.has_delivery && !this.receiver_info?.address;
+    },
+    /* the cart's bill says when the shop shows a guest's contact to the doctor (bill.vendor_service_guest_contact,
+       as in Selldone's own cart); only then the checkout says so */
+    dxContactShared(this: any): boolean {
+      return this.dxAskName && this.bill?.vendor_service_guest_contact === true;
+    },
+    nx_name: {
+      get(this: any): string {
+        return String((this.receiver_info || {}).name || "");
+      },
+      set(this: any, v: string) {
+        if (!this.basket) return;
+        if (!this.basket.receiver_info || Array.isArray(this.basket.receiver_info)) this.basket.receiver_info = {};
+        this.basket.receiver_info.name = v;
+      },
+    },
+    nx_name_ok(this: any): boolean {
+      return String(this.nx_name || "").trim().length >= 2;
+    },
     nx_note_value: {
       get(this: any): string {
         const r = this.receiver_info || {};
@@ -293,6 +319,8 @@ export default {
     nx_missing(this: any): { key: string; label: string }[] {
       const m: { key: string; label: string }[] = [];
       if (!this.user && !this.has_guest_payment) m.push({ key: "signin", label: t("bakini.n.co.needSignIn", "signing in") });
+      /* Doctorio: the clinic has to know who is coming (a guest's name; the first field of the card) */
+      if (this.dxAskName && !this.nx_name_ok) m.push({ key: "name", label: t("dx.co.needName", "your name") });
       if (!this.user && this.has_guest_payment && !this.nx_email_ok)
         m.push({ key: "email", label: this.guest_email ? t("bakini.n.co.needEmailValid", "a valid email") : t("bakini.n.co.needEmail", "your email") });
       /* Doctorio: a cart of visits asks the phone (the clinic may call); the address only for a home visit (has_delivery) */
@@ -559,6 +587,13 @@ export default {
       if (!this.user && this.guest_email && !this.nx_email_ok) return;
       this.setBasketConfig();
     },
+    /* the name is marked only once its own field was left (leaving the email must not turn the name red) */
+    nx_save_name(this: any) {
+      this.nx_name = String(this.nx_name || "").trim().replace(/\s+/g, " ");
+      this.nx_touched = { ...this.nx_touched, name: true };
+      if (!this.user && this.guest_email && !this.nx_email_ok) return;
+      this.setBasketConfig();
+    },
     nx_set_billing(this: any, custom: boolean) {
       this.nx_billing_other = custom;
       if (!custom) {
@@ -604,7 +639,7 @@ export default {
        key): read them from the page before checking (Launchwell 1.0.1, 4 Dec 2026). */
     nx_read_fields(this: any) {
       let changed = false;
-      const read = (id: string, key: "nx_email" | "nx_phone") => {
+      const read = (id: string, key: "nx_email" | "nx_phone" | "nx_name") => {
         const el = this.$el?.querySelector?.(`#${id}`) as HTMLInputElement | null;
         if (!el || el.disabled) return;
         const v = String(el.value || "").trim();
@@ -613,6 +648,7 @@ export default {
           changed = true;
         }
       };
+      read("co-name", "nx_name");
       read("co-email", "nx_email");
       read("co-phone", "nx_phone");
       if (changed) this.nx_save_contact();

@@ -10,22 +10,32 @@
  *   POST   /vendors/{v}/icon                                     the profile photo (multipart "photo")
  *   GET    /vendors/{v}/orders-SERVICE                           the bookings (statuses[], items, buyer)
  *   GET    /vendors/{v}/orders/{o}                               one booking, with the product's form and hours
- *   POST   /vendors/{v}/orders/{o}/state                         { state, list: [line ids] }
+ *   POST   /vendors/{v}/orders/{o}/state                         { state } (+ list: [line ids] with OrderConfirm,
+ *                                                                outcome_id with Undo); ToCustomer, CustomerNoShow
  *   PUT    /vendors/{v}/orders/{o}/reject                        { reject }      DELETE: undo
+ *   PUT    /vendors/{v}/orders/{o}/service/{line}/price          { price, currency }: the fee of a booked visit
+ *   POST   /vendors/{v}/orders/{o}/service/bills                 { price, currency }: the bill the patient pays
+ *   POST   /vendors/{v}/orders/{o}/service/bills/{b}/cash        { price, currency, cash_collected: true }
+ *   POST   /vendors/{v}/orders/{o}/service/messages              { message, request_id }: a line the patient reads
  *   GET    /vendors/{v}/timeline/service/{o}                     the booking's history and notes
  *   POST   /vendors/{v}/timeline/service/{o}                     { message }: a private note
- *   GET    /vendors/{v}/inventory                                the doctor's offer: fee, places, the visit's hours
- *   GET    /vendors/{v}/products/{p}/admin                       the visit as the vendor's own product (an error
- *                                                                when the marketplace owns it)
- *   POST   /vendors/{v}/products/{p}/outputs                     { outputs }: the week's hours, the places per hour,
- *                                                                the approval, the days off (a vendor-owned product)
+ *   GET    /vendors/{v}/inventory                                the doctor's offer: fee, places, the visit's hours,
+ *                                                                schedule_editable (may this vendor set the hours)
+ *   POST   /vendors/{v}/products/{p}/outputs                     { outputs }: the week's hours, the length of a visit
+ *                                                                (slot_minutes), the notice, how far ahead, the
+ *                                                                places per time, the approval, the days off
  *   GET    /vendors/{v}/accounts/{a}/transactions                the wallet's ledger
  *   GET    /vendors/{v}/payments                                 payouts from the marketplace
+ *   GET    /vendors/{v}/payout-requests                          the doctor's requests for a payout
+ *   POST   /vendors/{v}/payout-requests                          { account_id, currency, amount }
  *
- * Learned on the shop's test bookings (23 Dec 2026): the state call answers 500 without "list" (the ids of the
- * order's lines), so the panel always sends it; a booking that is not paid yet ("Reserved", pay at the clinic) can
- * be confirmed; PreparingOrder goes straight to ToCustomer. What the Vendor API does not have is not drawn: setting
- * the fee on a booking, bills, marking a cash payment, messages to the patient, product reviews, days off.
+ * Checked on the shop's test bookings, 26 Dec 2026 (Selldone's service marketplace update): OrderConfirm needs
+ * "list" (the ids of the order's lines) and no other state takes it; a confirmed booking goes to ToCustomer in one
+ * call, a new one is confirmed first (ToCustomer from CheckQueue answers 422); CustomerNoShow is taken only once the
+ * visit's time has come and leaves the state where it was; both answer a service_outcome { state, outcome_id,
+ * undo_until, deposit_policy } and Undo with that outcome_id takes the step back for five minutes (refused once
+ * cash was reported on the booking). The fee, the bill, the cash report and the message need the marketplace's
+ * options vendor_service_billing and vendor_service_messages; a guest's contact needs vendor_service_guest_contact.
  *
  * The dev server can open the panel on saved answers of these same calls (?demo=<vendor id>, files in the ignored
  * folder dev-fixtures/panel, copied from the workspace's data/vendor-panel-fixtures): nothing is sent then, and a
@@ -165,18 +175,55 @@ export async function getBooking(v: number | string, o: number | string): Promis
   return (await call("GET", `/vendors/${v}/orders/${o}`))?.basket;
 }
 
-export async function setStep(v: number | string, o: number | string, state: string, lineIds: number[]): Promise<any> {
+/** What a step answers once a visit is closed: how it ended and until when it can be taken back. */
+export type Outcome = { state: string; outcome_id: number; undo_until: string; deposit_policy: string | null };
+
+const demoBefore: Record<string, string> = {};
+
+/** One step of a booking. Selldone takes the line ids with OrderConfirm only, and the outcome's id with Undo. */
+export async function setStep(v: number | string, o: number | string, state: string, lineIds: number[] = [], outcomeId: number | null = null): Promise<any> {
   if (demoVendor) {
-    demoChange(o, state === "ToCustomer" ? { delivery_state: state, delivery_at: new Date().toISOString() } : { delivery_state: state });
+    const was = demoChanges[String(o)] || {};
+    if (state === "Undo") {
+      const back = { delivery_state: demoBefore[String(o)] || "OrderConfirm", delivery_at: null, service_outcome: null };
+      demoChange(o, back);
+      return { ...back, changed: true };
+    }
+    if (state === "ToCustomer" || state === "CustomerNoShow") {
+      demoBefore[String(o)] = was.delivery_state || "OrderConfirm";
+      const service_outcome: Outcome = {
+        state,
+        outcome_id: Date.now(),
+        undo_until: new Date(Date.now() + 5 * 60000).toISOString(),
+        deposit_policy: state === "CustomerNoShow" ? "refund_review" : null,
+      };
+      const next =
+        state === "ToCustomer"
+          ? { delivery_state: state, delivery_at: new Date().toISOString(), service_outcome }
+          : { delivery_state: demoBefore[String(o)], service_outcome };
+      demoChange(o, next);
+      return { ...next, changed: true };
+    }
+    demoChange(o, { delivery_state: state });
     return { delivery_state: state, changed: true };
   }
-  return call("POST", `/vendors/${v}/orders/${o}/state`, { body: { state, list: lineIds } });
+  const body: Record<string, any> = { state };
+  if (state === "OrderConfirm") body.list = lineIds;
+  if (state === "Undo") body.outcome_id = outcomeId;
+  return call("POST", `/vendors/${v}/orders/${o}/state`, { body });
 }
 
-/** "Visit done": the states from where the booking stands to ToCustomer, one call each, in order (Selldone
- *  refuses to skip a state). A call that fails stops the walk; the booking then shows how far it got. */
-export async function finishVisit(v: number | string, o: number | string, states: string[], lineIds: number[]): Promise<void> {
-  for (const state of states) await setStep(v, o, state, lineIds);
+/** "Visit done" (ToCustomer) or "Did not come" (CustomerNoShow) in one press. Selldone closes a confirmed
+ *  booking in one call; a booking nobody confirmed yet is confirmed first. Answers the outcome, with its Undo. */
+export async function closeVisit(v: number | string, o: number | string, how: "ToCustomer" | "CustomerNoShow", fresh: boolean, lineIds: number[]): Promise<Outcome | null> {
+  if (fresh) await setStep(v, o, "OrderConfirm", lineIds);
+  const data = await setStep(v, o, how);
+  return data?.service_outcome || null;
+}
+
+/** Takes "Visit done" or "Did not come" back (Selldone allows it for five minutes). */
+export async function undoOutcome(v: number | string, o: number | string, outcomeId: number): Promise<any> {
+  return setStep(v, o, "Undo", [], outcomeId);
 }
 
 export async function setReject(v: number | string, o: number | string, reject: string | null): Promise<any> {
@@ -198,21 +245,75 @@ export async function addNote(v: number | string, o: number | string, message: s
   return (await call("POST", `/vendors/${v}/timeline/service/${o}`, { body: { message } }))?.timeline;
 }
 
-export async function listOffers(v: number | string): Promise<any[]> {
-  if (demoVendor) return (await demoFile(`${v}/inventory`)).vendor_products || [];
-  return (await call("GET", `/vendors/${v}/inventory`, { query: { limit: 50 } }))?.vendor_products || [];
+/* ――― the visit's money and a line to the patient. The marketplace must allow them; orders.get says what this
+   vendor may do on a booking in service_billing.can_price / can_bill / can_cash ――― */
+
+function demoBilling(o: number | string): any {
+  const c = demoChanges[String(o)] || (demoChanges[String(o)] = {});
+  if (!c.service_billing) c.service_billing = { price: 0, currency: "USD", bill: null, can_price: true, can_bill: false, can_cash: false, cash_status: null };
+  return c.service_billing;
 }
 
-/** Is this visit the vendor's own product? Selldone lets a vendor set the hours of those only: the product's own
- *  read answers for an owned product and with an error for one the marketplace owns (checked 24 Dec 2026). */
-export async function ownsProduct(v: number | string, productId: number | string): Promise<boolean> {
-  if (demoVendor) return String(v) === "6386";
-  try {
-    const data = await call("GET", `/vendors/${v}/products/${productId}/admin`);
-    return !!data?.product && String(data.product.vendor_id) === String(v);
-  } catch (e) {
-    return false;
+export async function setVisitPrice(v: number | string, o: number | string, lineId: number | string, price: number, currency: string): Promise<any> {
+  if (demoVendor) {
+    Object.assign(demoBilling(o), { price, currency, can_bill: true });
+    demoChange(o, { price });
+    return { success: true, item_price: price, basket_price: price };
   }
+  return call("PUT", `/vendors/${v}/orders/${o}/service/${lineId}/price`, { body: { price, currency } });
+}
+
+export async function createVisitBill(v: number | string, o: number | string, price: number, currency: string): Promise<any> {
+  if (demoVendor) {
+    const bill = { id: Date.now(), price, currency, status: "PENDING" };
+    Object.assign(demoBilling(o), { bill, can_price: false, can_bill: false, can_cash: true });
+    return bill;
+  }
+  return (await call("POST", `/vendors/${v}/orders/${o}/service/bills`, { body: { price, currency } }))?.bill;
+}
+
+export async function reportCash(v: number | string, o: number | string, billId: number | string, price: number, currency: string): Promise<any> {
+  if (demoVendor) {
+    Object.assign(demoBilling(o), { can_cash: false, cash_status: "pending" });
+    return { success: true, cash_receipt: { status: "pending", bill_id: billId, price, currency } };
+  }
+  return call("POST", `/vendors/${v}/orders/${o}/service/bills/${billId}/cash`, { body: { price, currency, cash_collected: true } });
+}
+
+function uuid(): string {
+  const c = (window as any).crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  const b = new Uint8Array(16);
+  if (c && c.getRandomValues) c.getRandomValues(b);
+  else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** A line the patient reads on their booking page (Selldone sends no email or text for it). */
+export async function sendPatientMessage(v: number | string, o: number | string, message: string): Promise<any> {
+  const request_id = uuid();
+  if (demoVendor) {
+    const c = demoChanges[String(o)] || (demoChanges[String(o)] = {});
+    const row = { request_id, text: message, sent_at: new Date().toISOString() };
+    c.customer_messages = [...(c.customer_messages || []), row];
+    return row;
+  }
+  return (await call("POST", `/vendors/${v}/orders/${o}/service/messages`, { body: { message, request_id } }))?.message;
+}
+
+/** The doctor's offers. Each row says whether this vendor may set the visit's hours (schedule_editable: the
+ *  vendor's own product, or the marketplace's with vendor_service_schedule on) and whose the product is
+ *  (product.vendor_id). */
+export async function listOffers(v: number | string): Promise<any[]> {
+  if (demoVendor) {
+    const rows = (await demoFile(`${v}/inventory`)).vendor_products || [];
+    for (const r of rows) if (r.schedule_editable == null) r.schedule_editable = String(v) === "6386";
+    return rows;
+  }
+  return (await call("GET", `/vendors/${v}/inventory`, { query: { limit: 50 } }))?.vendor_products || [];
 }
 
 /** The visit's appointment settings, whole (Selldone replaces the product's outputs with what is sent). */
@@ -234,6 +335,23 @@ export async function listTransactions(v: number | string, account: number | str
 export async function listPayouts(v: number | string): Promise<any[]> {
   if (demoVendor) return (await demoFile(`${v}/payments`).catch(() => ({ payments: [] }))).payments || [];
   return (await call("GET", `/vendors/${v}/payments`, { query: { limit: 50 } }))?.payments || [];
+}
+
+const demoRequests: any[] = [];
+
+export async function listPayoutRequests(v: number | string): Promise<any[]> {
+  if (demoVendor) return demoRequests.filter((r) => String(r.vendor_id) === String(v));
+  return (await call("GET", `/vendors/${v}/payout-requests`, { query: { limit: 20 } }))?.requests || [];
+}
+
+/** Asks the marketplace for a payout from one wallet (one open request per wallet; no money moves by it). */
+export async function askPayout(v: number | string, accountId: number | string, currency: string, amount: number): Promise<any> {
+  if (demoVendor) {
+    const request = { id: Date.now(), vendor_id: Number(v), account_id: Number(accountId), currency, amount, status: "pending", created_at: new Date().toISOString(), reviewed_at: null };
+    demoRequests.unshift(request);
+    return request;
+  }
+  return (await call("POST", `/vendors/${v}/payout-requests`, { body: { account_id: Number(accountId), currency, amount } }))?.request;
 }
 
 export async function saveProfile(v: number | string, fields: Record<string, any>): Promise<any> {

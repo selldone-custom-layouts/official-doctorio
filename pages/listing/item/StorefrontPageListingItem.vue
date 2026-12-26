@@ -166,6 +166,7 @@ import {
   dxOffer,
   dxPhoto,
   dxPlace,
+  dxSlotMinutes,
   dxSubtitle,
 } from "../../../components/ly/dx/dx-data";
 
@@ -253,6 +254,9 @@ export default {
     },
     details(): { k: string; v: string }[] {
       const m = this.meta;
+      /* the visit's own length once the clinic set one (Selldone's slot_minutes), else the profile's */
+      const own = Number(this.visitProduct?.id) === Number(m.product_id) ? dxSlotMinutes(this.visitProduct?.outputs) : 60;
+      const length = own < 60 ? own : Number(m.session_min) || 0;
       const rows = [
         { k: t("dx.pf.dSpecialty", "Specialty"), v: m.specialty },
         { k: t("dx.pf.dClinic", "Clinic"), v: m.clinic },
@@ -261,7 +265,7 @@ export default {
         { k: t("dx.pf.dLanguages", "Languages"), v: Array.isArray(m.languages) ? m.languages.join(", ") : "" },
         { k: t("dx.pf.dEducation", "Education"), v: m.education },
         { k: t("dx.pf.dLicense", "License"), v: m.license },
-        { k: t("dx.pf.dLength", "Visit length"), v: m.session_min ? t("dx.bk.minutes", "{n} min", { n: Number(m.session_min) }) : "" },
+        { k: t("dx.pf.dLength", "Visit length"), v: length ? t("dx.bk.minutes", "{n} min", { n: length }) : "" },
       ];
       return rows.filter((r) => r.v).map((r) => ({ k: r.k, v: String(r.v) }));
     },

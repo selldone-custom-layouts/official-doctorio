@@ -3,15 +3,21 @@
  *
  * Everything here is derived from the Vendor API's own answers; nothing is invented:
  *  - a booking is a vendor order of type SERVICE (orders.list / orders.get);
- *  - its hour is the line's preferences.appointment { date, hour, timezone } (what the patient picked);
+ *  - its time is the line's preferences.appointment { date, hour, minute, timezone } (what the patient picked;
+ *    minute only on a visit shorter than an hour), its length the line's service_reservation (orders.get) or the
+ *    visit's slot_minutes;
  *  - the patient's answers are the line's message, labelled by the product's inputs;
  *  - its step is the vendor order's delivery_state (CheckQueue → OrderConfirm → PreparingOrder → SentOrder →
  *    ToCustomer), its money state the order's status (Reserved, Payed, COD, Canceled), a decline its reject reason;
- *  - the week's open hours and the places per hour are the product's outputs (type APPOINTMENT).
- * A guest booking carries no buyer: the panel then says "Guest patient" and shows the answers.
+ *  - how a visit ended is service_outcome { state: ToCustomer | CustomerNoShow, outcome_id, undo_until,
+ *    deposit_policy }: Selldone keeps it for "Visit done" and for "Did not come", with five minutes to undo;
+ *  - who comes: the buyer when the patient was signed in, guest_contact { name, email, phone } for a guest (the
+ *    marketplace allows it), and customer_label is the number the patient was given (SS-…);
+ *  - the week's open hours, the length of a visit, the notice, how far ahead and the places per time are the
+ *    product's outputs (type APPOINTMENT).
  */
 import { t } from "../../../kalio/i18n/kalio-i18n";
-import { dxDayLabel, dxHourLabel, dxHourRange, dxMoney } from "../dx-data";
+import { dxDayLabel, dxHourLabel, dxMoney } from "../dx-data";
 
 export const STEPS = ["CheckQueue", "OrderConfirm", "PreparingOrder", "SentOrder", "ToCustomer"] as const;
 export type Step = (typeof STEPS)[number];
@@ -33,8 +39,12 @@ export const REJECT_REASONS = [
 /** The three reasons the panel offers a doctor who cannot take a booking (each is one of Selldone's own). */
 export const DECLINE_REASONS = ["LackOfInventory", "LocationOutOfService", "ShopOwnerFault"] as const;
 
-/** Selldone's reason for a patient who did not come (the Vendor API has no other word for a no-show). */
+/** How bookings before 26 Dec 2026 recorded a patient who did not come (a reject reason; Selldone had no
+ *  no-show then). Still read, never written: a no-show is the state CustomerNoShow now. */
 export const NO_SHOW = "UserNotResponding";
+
+/** The lengths of a visit Selldone offers (outputs.slot_minutes). */
+export const SLOT_LENGTHS = [15, 20, 30, 45, 60] as const;
 
 export function rejectWord(code: string): string {
   switch (code) {
@@ -67,15 +77,24 @@ export type Booking = {
   id: number;
   raw: any;
   line: any | null;
-  date: string; // YYYY-MM-DD in the clinic's time zone, "" when the line has no hour
+  date: string; // YYYY-MM-DD in the clinic's time zone, "" when the line has no time
   hour: number;
+  minute: number;
+  /** the visit's start in minutes from midnight of its day (-1 when the line has no time) */
+  at: number;
+  /** how long the visit takes, in minutes */
+  length: number;
   timezone: string;
   step: Step;
   status: string;
   rejected: string;
   canceled: boolean;
-  /** where it stands for the doctor: new, confirmed, progress, done, declined, canceled */
-  kind: "new" | "confirmed" | "progress" | "done" | "declined" | "canceled";
+  /** how the visit ended, as Selldone keeps it (null while it is open, and on bookings closed before 26 Dec 2026) */
+  outcome: { state: string; outcome_id: number; undo_until: string; deposit_policy: string | null } | null;
+  /** the number the patient was given (SS-…), "" when the order has none */
+  label: string;
+  /** where it stands for the doctor */
+  kind: "new" | "confirmed" | "progress" | "done" | "noShow" | "declined" | "canceled";
 };
 
 export function lineOf(order: any): any | null {
@@ -83,34 +102,62 @@ export function lineOf(order: any): any | null {
   return items.find((it) => it?.preferences?.appointment) || items[0] || null;
 }
 
-export function toBooking(order: any): Booking {
+/** The length of a booked visit: the reservation's own start and end when the order carries them (orders.get),
+ *  else the visit's slot_minutes (the product on the line, or the page's map of product id → minutes), else 60. */
+function lengthOf(line: any, lengths?: Record<string, number>): number {
+  const r = line?.service_reservation;
+  if (r?.requested_start_at && r?.requested_end_at) {
+    const from = Date.parse(String(r.requested_start_at).replace(" ", "T") + "Z");
+    const to = Date.parse(String(r.requested_end_at).replace(" ", "T") + "Z");
+    const n = Math.round((to - from) / 60000);
+    if (n > 0 && n <= 24 * 60) return n;
+  }
+  /* the Layout's booking box writes the length it booked beside the time (appointment.slot_minutes) */
+  const booked = Number(line?.preferences?.appointment?.slot_minutes);
+  if (booked > 0 && booked <= 24 * 60) return booked;
+  const own = Number(line?.product?.outputs?.slot_minutes);
+  if (own > 0) return own;
+  const known = Number(lengths?.[String(line?.product_id)]);
+  return known > 0 ? known : 60;
+}
+
+export function toBooking(order: any, lengths?: Record<string, number>): Booking {
   const line = lineOf(order);
   const ap = line?.preferences?.appointment || null;
   const step = (STEPS as readonly string[]).includes(order?.delivery_state) ? (order.delivery_state as Step) : "CheckQueue";
   const rejected = order?.reject ? String(order.reject) : "";
   const canceled = order?.status === "Canceled";
+  const outcome = order?.service_outcome && typeof order.service_outcome === "object" && order.service_outcome.state ? order.service_outcome : null;
   let kind: Booking["kind"] = "new";
   if (canceled) kind = "canceled";
+  else if (outcome?.state === "CustomerNoShow") kind = "noShow";
   else if (rejected) kind = "declined";
+  else if (step === "SentOrder" || step === "ToCustomer") kind = "done";
   else if (step === "OrderConfirm") kind = "confirmed";
   else if (step === "PreparingOrder") kind = "progress";
-  else if (step === "SentOrder" || step === "ToCustomer") kind = "done";
+  const hour = ap ? Number(ap.hour) : -1;
+  const minute = ap && Number(ap.minute) > 0 ? Number(ap.minute) : 0;
   return {
     id: Number(order?.id),
     raw: order,
     line,
     date: ap?.date ? String(ap.date) : "",
-    hour: ap ? Number(ap.hour) : -1,
+    hour,
+    minute,
+    at: ap && hour >= 0 ? (hour % 24) * 60 + minute : -1,
+    length: lengthOf(line, lengths),
     timezone: ap?.timezone ? String(ap.timezone) : "",
     step,
     status: String(order?.status || ""),
     rejected,
     canceled,
+    outcome,
+    label: order?.customer_label ? String(order.customer_label) : "",
     kind,
   };
 }
 
-/** Bookings still ahead of the doctor (not declined, canceled or done). */
+/** Bookings still ahead of the doctor (not declined, canceled, done or a no-show). */
 export function isOpen(b: Booking): boolean {
   return b.kind === "new" || b.kind === "confirmed" || b.kind === "progress";
 }
@@ -125,6 +172,8 @@ export function kindWord(b: Booking): string {
       return t("dx.vp.st.progress", "In progress");
     case "done":
       return t("dx.vp.st.done2", "Done");
+    case "noShow":
+      return t("dx.vp.st.noShow", "Did not come");
     case "declined":
       return b.rejected === NO_SHOW ? t("dx.vp.st.noShow", "Did not come") : t("dx.vp.st.declined", "Declined");
     default:
@@ -132,60 +181,79 @@ export function kindWord(b: Booking): string {
   }
 }
 
-/** Has the visit's day come (in the clinic's own day)? A booking with no hour counts as come. */
+/** Has the visit's day come (in the clinic's own day)? A booking with no time counts as come. */
 export function dayHasCome(b: Booking): boolean {
   return !b.date || b.date <= todayIn(b.timezone);
 }
 
-/** Has the visit's hour begun (in the clinic's own time)? A booking with no hour counts as begun. */
+/** Has the visit's time begun (in the clinic's own time)? A booking with no time counts as begun. */
 export function hasStarted(b: Booking): boolean {
   if (!b.date) return true;
   const today = todayIn(b.timezone);
   if (b.date !== today) return b.date < today;
-  return b.hour <= nowHourIn(b.timezone);
+  return b.at <= nowMinutesIn(b.timezone);
+}
+
+/** Can "Visit done" or "Did not come" still be taken back? Selldone gives five minutes (undo_until). */
+export function canUndo(b: Booking, now = Date.now()): boolean {
+  if (!b.outcome || b.canceled) return false;
+  const until = Date.parse(String(b.outcome.undo_until || ""));
+  return Number.isFinite(until) && now < until;
 }
 
 /**
  * What a doctor can do on a booking now, as the panel offers it:
- *  - confirm: a new booking whose hour has not begun;
- *  - done: "Visit done", once the visit's day has come (or on a new booking whose hour has begun);
- *  - noShow: "The patient did not come", once the hour has begun (Selldone's reject, which can be undone);
- *  - decline: "I cannot take it", before the hour begins.
- * Selldone takes a vendor order forward only (CheckQueue → OrderConfirm → PreparingOrder → ToCustomer, checked on
- * the shop 24 Dec 2026: it refuses to skip a step and to go back), so "Visit done" is final and stays hidden
- * until the visit's day.
+ *  - confirm: a new booking whose time has not begun;
+ *  - done: "Visit done", once the visit's day has come (or on a new booking whose time has begun);
+ *  - noShow: "The patient did not come", once the time has begun (Selldone refuses it earlier);
+ *  - decline: "I cannot take it", before the time begins;
+ *  - undo: taking "Visit done" or "Did not come" back, for five minutes.
+ * Selldone closes a confirmed booking in one call (ToCustomer, CustomerNoShow) and a new one after a confirm
+ * (checked on the shop 26 Dec 2026).
  */
-export function actionsOf(b: Booking): { confirm: boolean; done: boolean; noShow: boolean; decline: boolean } {
+export function actionsOf(b: Booking): { confirm: boolean; done: boolean; noShow: boolean; decline: boolean; undo: boolean } {
   const fresh = b.kind === "new";
   const held = b.kind === "confirmed" || b.kind === "progress";
   const begun = hasStarted(b);
   return {
     confirm: fresh && !begun,
     done: (held && dayHasCome(b)) || (fresh && begun),
-    noShow: (fresh || b.kind === "confirmed") && begun,
+    noShow: (fresh || held) && begun,
     decline: (fresh || b.kind === "confirmed") && !begun,
+    undo: (b.kind === "done" || b.kind === "noShow") && canUndo(b),
   };
 }
 
-/** Does this booking wait for the doctor: to confirm it, or to say how a visit whose hour has begun went? */
+/** Does this booking wait for the doctor: to confirm it, or to say how a visit whose time has begun went? */
 export function needsDoctor(b: Booking): boolean {
   if (b.kind === "new") return true;
   return (b.kind === "confirmed" || b.kind === "progress") && hasStarted(b);
 }
 
-/** The delivery states "Visit done" walks through from where the booking stands (Selldone refuses to skip one). */
-export function statesToDone(b: Booking): Step[] {
-  if (b.kind === "new") return ["OrderConfirm", "PreparingOrder", "ToCustomer"];
-  if (b.kind === "confirmed") return ["PreparingOrder", "ToCustomer"];
-  if (b.kind === "progress") return ["ToCustomer"];
-  return [];
+/** Minutes from midnight as a clock time: 630 → "10:30 AM". */
+export function timeWord(minutes: number): string {
+  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, "0")}\u00a0${h < 12 ? "AM" : "PM"}`;
 }
 
-/** "Tue, Dec 29 · 10:00 – 11:00 AM" (the hour's range when the hour is shared), in the clinic's own day. */
-export function whenOf(b: Booking, shared = true): string {
-  if (!b.date) return t("dx.vp.noHour", "No hour chosen");
-  const hours = (shared ? dxHourRange(b.hour) : dxHourLabel(b.hour)).replace(/ /g, "\u00a0").replace(/–/g, "–\u2060");
-  return `${dxDayLabel(b.date)} · ${hours}`;
+/** "10:30 – 11:00 AM", "11:45 AM – 12:15 PM" */
+export function timeRange(from: number, length: number): string {
+  const a = timeWord(from);
+  const b = timeWord(from + length);
+  const start = a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a;
+  return `${start}\u00a0–\u2060\u00a0${b}`;
+}
+
+/** "Tue, Dec 29 · 10:30 – 11:00 AM": the visit from its start to its end, in the clinic's own day. */
+export function whenOf(b: Booking): string {
+  if (!b.date || b.at < 0) return t("dx.vp.noHour", "No time chosen");
+  return `${dxDayLabel(b.date)} · ${timeRange(b.at, b.length)}`;
+}
+
+/** A booking's place in time, for sorting: its day, then its start. */
+export function timeKey(b: Booking): string {
+  return (b.date || "9999-99-99") + String(Math.max(0, b.at)).padStart(4, "0");
 }
 
 export function hourWord(hour: number): string {
@@ -197,12 +265,34 @@ export function visitType(b: Booking): string {
   return typeof v === "string" ? v : "";
 }
 
-/** Who the visit is for: the signed-in buyer's name, else what the patient wrote, else "Guest patient". */
+/** Who booked: the signed-in buyer, else the guest's contact as Selldone shares it with the doctor (the checkout's
+ *  name, email and phone; the marketplace allows it). Empty fields are left out. */
+export function contactOf(order: any): { name: string; email: string; phone: string; guest: boolean } {
+  const pick = (o: any, k: string) => (o && typeof o === "object" && o[k] ? String(o[k]).trim() : "");
+  const buyer = order?.buyer && typeof order.buyer === "object" ? order.buyer : null;
+  const guest = order?.guest_contact && typeof order.guest_contact === "object" ? order.guest_contact : null;
+  const from = buyer || guest;
+  return { name: pick(from, "name"), email: pick(from, "email"), phone: pick(from, "phone"), guest: !buyer };
+}
+
+/** Who the visit is for: the buyer's or the guest's name, else "Guest patient". */
 export function patientName(b: Booking): string {
-  const buyer = b.raw?.buyer;
-  const name = buyer && typeof buyer === "object" ? String(buyer.name || "").trim() : "";
-  if (name) return name;
-  return t("dx.vp.guest", "Guest patient");
+  return contactOf(b.raw).name || t("dx.vp.guest", "Guest patient");
+}
+
+/** Does a booking match what the doctor typed: the patient's booking number (SS-61, or just 61), name, phone or
+ *  email, or the doctor's own number of it (VND-62). */
+export function matches(b: Booking, typed: string): boolean {
+  const q = String(typed || "").trim().toLowerCase();
+  if (!q) return true;
+  const c = contactOf(b.raw);
+  const digits = q.replace(/\D/g, "");
+  const hay = [b.label, b.raw?.label, c.name, c.email, c.phone, b.line?.message?.patient].map((x) => String(x || "").toLowerCase());
+  if (hay.some((x) => x && x.includes(q))) return true;
+  if (digits.length >= 2 && digits.length === q.replace(/[\s()+-]/g, "").length) {
+    return [b.label, c.phone].some((x) => String(x || "").replace(/\D/g, "").includes(digits));
+  }
+  return false;
 }
 
 export function patientNote(b: Booking): string {
@@ -264,11 +354,18 @@ export function todayIn(timezone: string): string {
 }
 
 export function nowHourIn(timezone: string): number {
+  return Math.floor(nowMinutesIn(timezone) / 60);
+}
+
+/** The time of day now, in minutes from midnight, in a time zone. */
+export function nowMinutesIn(timezone: string): number {
   try {
-    const h = new Intl.DateTimeFormat("en-GB", { timeZone: timezone || undefined, hour: "2-digit", hour12: false }).format(new Date());
-    return Number(h) % 24;
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: timezone || undefined, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+    return (get("hour") % 24) * 60 + get("minute");
   } catch (e) {
-    return new Date().getHours();
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
   }
 }
 
@@ -318,13 +415,56 @@ export function weekdayHeads(): string[] {
   return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2026, 0, 5 + i, 12))));
 }
 
-/** The product's open hours of one date ([] when the clinic is closed that day) and the places per hour. */
-export function openHours(outputs: any, date: string): { hours: number[]; places: number } {
+/** The length of the visit's times, in minutes: outputs.slot_minutes (15, 20, 30, 45 or 60), 60 when unset. */
+export function slotLength(outputs: any): number {
+  const n = Number(outputs?.slot_minutes);
+  return (SLOT_LENGTHS as readonly number[]).includes(n) ? n : 60;
+}
+
+/** The times a patient can pick in a day's open hours, in minutes from midnight. Selldone's own rule: the times
+ *  follow one another through hours that are open in a row and start again after a closed hour; a time must end
+ *  inside the open hours (hour 24 is midnight at the start of the day). */
+export function slotStarts(hours: number[], length: number): number[] {
+  const open = new Set((hours || []).map((h) => Number(h) % 24));
+  const out: number[] = [];
+  let next = 0;
+  for (let hour = 0; hour < 24; hour++) {
+    const end = (hour + 1) * 60;
+    if (!open.has(hour)) {
+      next = end;
+      continue;
+    }
+    while (next + length <= end) {
+      out.push(next);
+      next += length;
+    }
+  }
+  return out;
+}
+
+/** The product's open hours of one date ([] when the clinic is closed that day or took it off), the times a
+ *  patient can pick in them, and how many patients share one time. */
+export function openHours(outputs: any, date: string): { hours: number[]; places: number; length: number; times: number[] } {
   const days = outputs && outputs.type === "APPOINTMENT" && outputs.days ? outputs.days : null;
-  const list = days ? days[weekdayOf(date)] : null;
+  const off = Array.isArray(outputs?.disabled) && outputs.disabled.some((d: any) => String(d).slice(0, 10) === date);
+  const list = days && !off ? days[weekdayOf(date)] : null;
   const hours = Array.isArray(list) ? list.map(Number).filter((h) => h >= 0 && h < 24).sort((a, b) => a - b) : [];
   const places = Math.max(1, Number(outputs?.capacity?.hourly) || 1);
-  return { hours, places };
+  const length = slotLength(outputs);
+  return { hours, places, length, times: slotStarts(hours, length) };
+}
+
+/** How many patients can take the time that starts at `at` (minutes from midnight) on a date: the visit's places
+ *  per time, or what the capacity calendar set for that hour or that exact time (0 closes it). */
+export function placesAt(outputs: any, date: string, at: number): number {
+  const base = Math.max(1, Number(outputs?.capacity?.hourly) || 1);
+  const over = outputs?.capacity?.overrides;
+  if (!over || typeof over !== "object") return base;
+  const hh = String(Math.floor(at / 60) || 24).padStart(2, "0");
+  const exact = over[`${date}:${hh}:${String(at % 60).padStart(2, "0")}`];
+  const hour = over[`${date}:${hh}`];
+  const v = exact != null ? exact : hour;
+  return v != null && Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : base;
 }
 
 /** The week as the product keeps it: one row per weekday with its hours run together ("9:00 AM – 5:00 PM"). */
@@ -407,9 +547,12 @@ export function initials(name: string): string {
   return ((words[0]?.[0] || "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
 }
 
-/** A stored date-time ("2026-12-23T21:47:19.000000Z") in the reader's own time: "Dec 23, 3:47 PM". */
+/** A stored date-time ("2026-12-23T21:47:19.000000Z", or UTC written "2026-12-26 10:34:35" as the payout
+ *  requests have it) in the reader's own time: "Dec 23, 3:47 PM". */
 export function stamp(iso: any): string {
-  const d = new Date(typeof iso === "object" && iso?.date ? iso.date : iso);
+  let raw = typeof iso === "object" && iso?.date ? iso.date : iso;
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(raw)) raw = raw.replace(" ", "T") + "Z";
+  const d = new Date(raw);
   if (isNaN(d.getTime())) return "";
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d);
 }

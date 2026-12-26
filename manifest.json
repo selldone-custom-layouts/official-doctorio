@@ -3,7 +3,7 @@
   "deploy_path": "",
   "package": "doctorio-care-directory",
   "name": "Doctorio Care Directory",
-  "version": "1.2.4",
+  "version": "1.3.0",
   "storefront": true,
   "backoffice": false,
   "description": "A calm, clear Layout for a directory of doctors, dentists, therapists and veterinarians with appointment booking, built on Selldone's listing module. The home opens with a search by name, specialty and city beside real portraits, then every specialty as a card, the newest profiles, how booking works and the health guides. The specialist search has filters from the shop's own settings (specialty, distance, gender, language, visit type, state) and shows each specialist's next open time from the live calendar. A profile shows the portrait, the story, services, details, location and hours beside a booking box: a month calendar, the open hours of the day, the clinic's own visit form and a summary. A visit goes to the cart with its day, time, visit type and reason; the cart, checkout and order page speak of visits, never of delivery, and ask an address only for a home visit. Account pages put My visits first. One colour family from the chosen hue (Green by default; Teal, Blue, Coral or Plum, or any colour), light with a dark mode, Bricolage Grotesque over Figtree, 14 px panels, 10 px inner boxes and pills. Live data only, honest empty states."
