@@ -8,7 +8,7 @@
 import { t } from "../../kalio/i18n/kalio-i18n";
 import { money } from "../../region-switcher/region";
 import { wayWindowLine } from "../buy/ly-cart";
-import { dxAllReleased, dxOrderAgreed, dxOrderAwaitsFee, dxReservation } from "../dx/dx-data";
+import { dxAllReleased, dxOrderAgreed, dxOrderAwaitsFee, dxReservation, dxVisitStage } from "../dx/dx-data";
 
 export type OrderTone = "ok" | "wait" | "off";
 
@@ -44,7 +44,14 @@ export function orderLead(basket: any): string {
   const tone = orderTone(basket);
   let first: string;
   /* Doctorio: a booking the clinic rejected, or whose every time was released, is cancelled whatever was paid */
-  if (tone === "off" || (basket?.type === "SERVICE" && (basket?.reject || dxAllReleased(basket)))) first = t("ly.od.leadOff", "This order was cancelled.");
+  /* Doctorio 1.4.0: the doctor's own steps on the patient's order (dx-data, dxVisitStage) */
+  const stage = basket?.type === "SERVICE" ? dxVisitStage(basket) : null;
+  if (tone === "off" || (basket?.type === "SERVICE" && (basket?.reject || dxAllReleased(basket) || stage?.ended === "rejected" || stage?.ended === "canceled"))) first = t("ly.od.leadOff", "This order was cancelled.");
+  else if (stage?.ended === "noShow") first = t("dx.od.leadNoShow", "This visit did not take place.");
+  else if (stage?.fromDoctor && stage.step >= 1)
+    /* the doctor confirmed, started or completed the visit (whatever the order's payment state: a visit paid at
+       the clinic stays "Reserved") */
+    first = stage.step >= 3 ? t("ly.od.leadDone", "Thank you — enjoy.") : stage.step === 2 ? t("dx.od.leadProgress", "Your visit is in progress.") : t("ly.od.leadBaking", "Thank you — it’s in the oven.");
   else if (tone === "wait") /* Doctorio: booked without a payment (the fee is paid to the clinic): the visit is booked, not waiting */
     first =
       dxOrderAwaitsFee(basket) || (basket?.type === "SERVICE" && dxOrderAgreed(basket))

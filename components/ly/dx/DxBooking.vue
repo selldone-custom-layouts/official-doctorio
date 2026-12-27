@@ -24,12 +24,36 @@
   the appointment, so the cart, the checkout and the order page can say "Booking deposit" too. With the fee equal
   to (or under) the offer price nothing changes and nothing extra is sent. Without a fee (the visit's page when
   its profile was not found) the amount reads "Due now to book" and no fee is named.
+
+  The patient's own time (1.4.0, Selldone's update of 26 Dec 2026): when the shop allows it
+  (shop.service_customer_timezone is not false) the box knows the patient's time zone (the device's, or the one
+  chosen here) and sends it with the booking as preferences.appointment.customer_timezone. The visit stays on the
+  clinic's clock; when the two clocks differ, each time also shows the patient's own time under it and the summary
+  names both. "Email me a reminder" is Selldone's email_reminder (one hour before, sent by Selldone when the visit
+  tracks its places and the booking carries the patient's zone). A zone name is sent only when it is one Selldone
+  takes (dx-zones); if Selldone still refuses it, the booking is sent again without it.
 -->
 <template>
   <div class="dx-box dx-book" aria-live="polite">
     <div class="dx-book-hd">
       <h2 class="dx-t">{{ t("dx.bk.title", "Book a visit") }}</h2>
-      <p v-if="timezone" class="dx-note">{{ t("dx.bk.zone", "Times are shown in the clinic’s time zone ({zone}).", { zone: timezone }) }}</p>
+      <p v-if="timezone" class="dx-note dx-book-zone">
+        <template v-if="twoClocks">{{ t("dx.bk.zoneBoth", "Times are the clinic’s: {clinic}. Under each time you see your own: {mine}.", { clinic: clinicZoneWord, mine: myZoneWord }) }}</template>
+        <template v-else>{{ t("dx.bk.zoneOne", "Times are shown in the clinic’s time zone: {zone}.", { zone: clinicZoneWord }) }}</template>
+        <!-- the space is written out (the release build drops a space between a text and a tag) -->
+        <template v-if="canZone">{{ " " }}<button type="button" class="dx-textbtn dx-book-zbtn" :aria-expanded="zoneOpen" @click="zoneOpen = !zoneOpen">{{ twoClocks ? t("dx.bk.zoneChange", "Change my time zone") : t("dx.bk.zoneOther", "I am in another time zone") }}</button></template>
+      </p>
+      <div v-if="zoneOpen && canZone" class="dx-fld dx-book-zpick">
+        <label :for="'dx-zone-' + productId">{{ t("dx.bk.zoneMine", "Your time zone") }}</label>
+        <select :id="'dx-zone-' + productId" v-model="myZone">
+          <optgroup v-if="zoneTop.length" :label="t('dx.vp.h.zoneTop', 'Suggested')">
+            <option v-for="z in zoneTop" :key="'top-' + z.id" :value="z.id">{{ z.word }}</option>
+          </optgroup>
+          <optgroup v-for="g in zoneGroups" :key="g.region" :label="regionWord(g.region)">
+            <option v-for="z in g.zones" :key="z.id" :value="z.id">{{ z.word }}</option>
+          </optgroup>
+        </select>
+      </div>
     </div>
 
     <div v-if="loading || !feeReady" class="dx-skel" style="min-height: 260px"></div>
@@ -101,6 +125,7 @@
               @click="hour = h"
             >
               {{ hourLabel(h) }}
+              <small v-if="twoClocks" class="dx-slot-my">{{ myLabel(h) }}</small>
               <small v-if="leftLabel(h)">{{ leftLabel(h) }}</small>
             </button>
           </div>
@@ -169,7 +194,10 @@
       <!-- Summary -->
       <dl v-if="date && hour != null" class="dx-kv">
         <dt>{{ t("dx.bk.when", "When") }}</dt>
-        <dd>{{ dayLabel(date) }}, {{ shared ? hourRange(hour) : hourLabel(hour) }}</dd>
+        <dd>
+          {{ dayLabel(date) }}, {{ shared ? hourRange(hour) : hourLabel(hour) }}<template v-if="twoClocks">{{ " " + t("dx.bk.atClinic", "at the clinic") }}</template>
+          <small v-if="twoClocks" class="dx-kv-my">{{ t("dx.bk.yourWhen", "{when} your time ({zone})", { when: myWhen, zone: myZonePlace }) }}</small>
+        </dd>
         <dt>{{ t("dx.bk.length", "Length") }}</dt>
         <dd>{{ sessionLabel }}</dd>
         <template v-for="row in answerRows" :key="row.k">
@@ -205,6 +233,12 @@
       <p v-if="shared && date && hour != null" class="dx-note">
         {{ t("dx.bk.window", "Your visit starts within this hour. The clinic confirms the exact time.") }}
       </p>
+
+      <!-- Selldone's own reminder email, one hour before the visit (needs the patient's zone on the booking) -->
+      <label v-if="canRemind && date && hour != null" class="dx-check dx-book-remind">
+        <input v-model="remind" type="checkbox" :disabled="busy" />
+        <span>{{ t("dx.bk.remind", "Email me a reminder one hour before the visit") }}</span>
+      </label>
 
       <!-- how a booking of this visit is confirmed (the product's capacity.approval); nothing when capacity is not tracked -->
       <p v-if="approvalLine" class="dx-note dx-how"><ly-icon :name="approval === 'manual' ? 'clock' : 'check'" /><span>{{ approvalLine }}</span></p>
@@ -245,6 +279,7 @@ import LyIcon from "../LyIcon.vue";
 import { t } from "../../kalio/i18n/kalio-i18n";
 import { DX_DEPOSIT_KEY, dxApproval, dxApprovalLine, dxCapacity, dxCapacityKey, dxDayLabel, dxDaySlots, dxDepositNote, dxHourLabel, dxHourRange, dxIsAgreed, dxIsDeposit, dxMoney, dxOffer, dxPayWhere, dxProduct, dxSeats, dxSlotMinutes, dxSlotOf, dxSlotParts } from "./dx-data";
 import type { DxDepositNote } from "./dx-data";
+import { clockIn, deviceZone, sameClock, zoneKnown, zoneList, zoneOffset, zonePlace, zoneRegionWord, zoneWord, zonedInstant } from "./dx-zones";
 
 declare const window: any;
 declare const axios: any;
@@ -252,6 +287,8 @@ declare const axios: any;
 const MONTHS_AHEAD = 3;
 /** A selection kept across a sign-in redirect is only restored for this long. */
 const PENDING_TTL_MS = 30 * 60000;
+/** The time zone a patient chose here is kept on the device for their next booking. */
+const ZONE_KEY = "dx-my-zone";
 
 type Field = {
   name: string;
@@ -301,6 +338,11 @@ export default {
     busy: false,
     answers: {} as Record<string, any>,
     HINT_INLINE_MAX: 36,
+    /** the patient's own time zone (an IANA name Selldone takes), "" when the device does not say */
+    myZone: "",
+    zoneOpen: false,
+    /** Selldone's reminder email, one hour before */
+    remind: true,
   }),
   computed: {
     shopName(): string {
@@ -311,6 +353,57 @@ export default {
     },
     timezone(): string | null {
       return this.outputs ? getServiceTimezone(this.outputs) : null;
+    },
+    /** The shop lets a booking keep the customer's time zone (Selldone's service_customer_timezone, on unless the
+     *  marketplace switched it off). */
+    canZone(): boolean {
+      const shop = (this as any).getShop?.() || {};
+      return (shop.service_customer_timezone ?? shop.marketplace?.service_customer_timezone) !== false;
+    },
+    /** The zone that goes with the booking: the patient's, when the shop takes one and Selldone knows the name. */
+    sendZone(): string {
+      return this.canZone && zoneKnown(this.myZone) ? this.myZone : "";
+    },
+    /** A moment to compare the two clocks at: the chosen time, else noon of the chosen day, else now. */
+    zoneMoment(): number {
+      if (!this.timezone || !this.date) return this.now;
+      const at = zonedInstant(this.date, this.hour != null ? Math.round((this.hour as number) * 60) : 12 * 60, this.timezone);
+      return Number.isFinite(at) ? at : this.now;
+    },
+    /** The patient's clock reads another time than the clinic's: every time then shows both. */
+    twoClocks(): boolean {
+      return !!this.sendZone && !!this.timezone && !sameClock(this.sendZone, this.timezone, this.zoneMoment);
+    },
+    /** "Los Angeles, Pacific Time (GMT−8)" */
+    clinicZoneWord(): string {
+      return this.timezone ? zoneWord(this.timezone, true) : "";
+    },
+    myZoneWord(): string {
+      return this.sendZone ? zoneWord(this.sendZone) : "";
+    },
+    myZonePlace(): string {
+      return this.sendZone ? zonePlace(this.sendZone) : "";
+    },
+    /** The chosen time on the patient's own clock: "Tue, Dec 29, 6:00 PM". */
+    myWhen(): string {
+      if (!this.twoClocks || !this.date || this.hour == null) return "";
+      const c = clockIn(zonedInstant(this.date, Math.round((this.hour as number) * 60), this.timezone as string), this.sendZone);
+      return dxDayLabel(c.date) + ", " + (this.shared ? dxHourRange(c.minutes / 60) : dxHourLabel(c.minutes / 60));
+    },
+    zoneGroups(): { region: string; zones: { id: string; word: string }[] }[] {
+      return this.zoneOpen ? zoneList(this.myZone) : [];
+    },
+    /** On top of the list: this device's zone and the clinic's. */
+    zoneTop(): { id: string; word: string }[] {
+      const top: { id: string; word: string }[] = [];
+      const here = deviceZone();
+      if (zoneKnown(here)) top.push({ id: here, word: t("dx.bk.zoneHere", "{zone}: this device", { zone: zoneWord(here) }) });
+      if (this.timezone && this.timezone !== here && zoneKnown(this.timezone)) top.push({ id: this.timezone, word: t("dx.bk.zoneClinic", "{zone}: the clinic", { zone: zoneWord(this.timezone) }) });
+      return top;
+    },
+    /** Selldone sends the reminder for a visit that tracks its places, to a booking that carries the patient's zone. */
+    canRemind(): boolean {
+      return !!this.sendZone && this.hourlyCapacity;
     },
     bookable(): boolean {
       if (!this.product || this.product.type !== "SERVICE" || !this.timezone || !this.outputs?.days) return false;
@@ -541,7 +634,27 @@ export default {
     /** The basket can arrive after the visit: show the answers already saved with it. */
     "basketItem.id"() {
       this.syncAnswers();
+      this.syncZone();
     },
+    myZone(zone: string) {
+      try {
+        if (zone && zone !== deviceZone()) localStorage.setItem(ZONE_KEY, zone);
+        else localStorage.removeItem(ZONE_KEY);
+      } catch {
+        // Storage can be unavailable; the choice then lasts for this page.
+      }
+    },
+  },
+  created() {
+    /* the patient's zone: the one chosen here before, else the device's (by the name Selldone takes) */
+    let kept = "";
+    try {
+      kept = localStorage.getItem(ZONE_KEY) || "";
+    } catch {
+      kept = "";
+    }
+    const zone = zoneKnown(kept) ? kept : deviceZone();
+    this.myZone = zoneKnown(zone) ? zone : "";
   },
   mounted() {
     this.timer = setInterval(() => (this.now = Date.now()), 60000);
@@ -555,6 +668,25 @@ export default {
     hourLabel: dxHourLabel,
     hourRange: dxHourRange,
     dayLabel: dxDayLabel,
+    regionWord: zoneRegionWord,
+    /** A time of the chosen day on the patient's own clock: "6:00 PM", with the weekday when it is another day there. */
+    myLabel(h: number): string {
+      if (!this.date || !this.timezone || !this.sendZone) return "";
+      const at = zonedInstant(this.date, Math.round(h * 60), this.timezone);
+      if (!Number.isFinite(at)) return "";
+      const c = clockIn(at, this.sendZone);
+      const time = dxHourLabel(c.minutes / 60);
+      if (c.date === this.date) return time;
+      const day = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { timeZone: "UTC", weekday: "short" }).format(new Date(c.date + "T12:00:00Z"));
+      return time + " " + day;
+    },
+    /** A visit already in the cart keeps the zone and the reminder it was booked with. */
+    syncZone() {
+      const ap = this.basketItem?.preferences?.appointment;
+      if (!ap) return;
+      if (zoneKnown(String(ap.customer_timezone || ""))) this.myZone = String(ap.customer_timezone);
+      if (typeof ap.email_reminder === "boolean") this.remind = ap.email_reminder;
+    },
 
     async load() {
       this.loading = true;
@@ -573,6 +705,7 @@ export default {
         this.now = Date.now();
         this.month = this.firstMonth;
         this.syncAnswers();
+        this.syncZone();
         if (!this.restorePending()) this.selectFirstOpenDay();
         this.$emit("loaded", this.product);
       } catch (e: any) {
@@ -759,7 +892,8 @@ export default {
     },
     slotAria(hour: number): string {
       // Starts with the visible text so voice control can target the button by what it shows.
-      const label = this.hourLabel(hour);
+      const own = this.twoClocks ? this.myLabel(hour) : "";
+      const label = this.hourLabel(hour) + (own ? ", " + t("dx.bk.yourShort", "{time} your time", { time: own }) : "");
       if (this.isFull(hour)) return `${label}, ${t("dx.bk.full", "fully booked")}`;
       const left = this.leftLabel(hour);
       return left ? `${label}, ${left}` : label;
@@ -767,8 +901,9 @@ export default {
 
     //―――――――――――――――――――――― Book ――――――――――――――――――――
 
-    async book() {
-      if (this.busy || !this.date || this.hour == null || !this.product || this.missing) return;
+    async book(plain: any = false) {
+      plain = plain === true;
+      if ((this.busy && !plain) || !this.date || this.hour == null || !this.product || this.missing) return;
 
       // Same gate as the stock buy button: without guest checkout the shopper signs in first.
       const me = this as any;
@@ -780,19 +915,28 @@ export default {
 
       /* Selldone's cart protocol: whole clock parts; the minute only for a visit shorter than an hour */
       const at = dxSlotParts(this.hour as number);
-      const preferences: Record<string, any> = { appointment: { date: this.date, hour: at.hour, ...(this.slotMinutes < 60 ? { minute: at.minute } : {}) } };
+      /* the patient's own zone and Selldone's reminder go with the time (never sent when the shop switched them off) */
+      const mine: Record<string, any> = !plain && this.sendZone ? { customer_timezone: this.sendZone, ...(this.canRemind ? { email_reminder: !!this.remind } : {}) } : {};
+      const preferences: Record<string, any> = { appointment: { date: this.date, hour: at.hour, ...(this.slotMinutes < 60 ? { minute: at.minute } : {}), ...mine } };
+      /* Selldone refused the zone's name: the booking matters more than the second clock, so it goes without it */
+      const zoneRefused = (message: any) => !!mine.customer_timezone && /time ?zone|valid zone/i.test(String(message || ""));
       /* deposit mode: the fee the patient was shown stays with the line (see dx-data, "Booking deposit") */
       if (this.depositNote) preferences[DX_DEPOSIT_KEY] = { ...this.depositNote };
       this.busy = true;
 
       // Same visit already in the basket: move it to the new time instead of adding a second line.
       if (this.basketItem) {
+        let again = false;
         try {
           const { data } = await axios.put(
             window.XAPI.PUT_BASKET_ITEM_PREFERENCES(this.shopName, this.product.id),
             { basket_id: this.basket.id, basket_item_id: this.basketItem.id, variant_id: null, preferences },
           );
           if (data?.error) {
+            if (zoneRefused(data.error_msg)) {
+              again = true;
+              return;
+            }
             NotificationService.showErrorAlert(null, data.error_msg);
             return;
           }
@@ -804,7 +948,8 @@ export default {
           NotificationService.showLaravelError(error);
         } finally {
           this.busy = false;
-          this.loadCapacity();
+          if (again) this.book(true);
+          else this.loadCapacity();
         }
         return;
       }
@@ -814,12 +959,15 @@ export default {
         this.product,
         null,
         1,
-        () => {
+        (message: any) => {
+          if (zoneRefused(message)) return this.book(true);
           this.busy = false;
           this.loadCapacity();
         },
         async (basket: any) => {
           const item = basket?.items?.find((i: any) => i.product_id === this.product?.id) || this.basketItem;
+          /* the add was refused and the basket came back without the visit: the other callback says why */
+          if (!item) return;
           await this.saveAnswersSafely(basket, item);
           this.clearPending();
           this.busy = false;

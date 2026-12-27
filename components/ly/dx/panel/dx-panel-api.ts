@@ -38,6 +38,15 @@
  * cash was reported on the booking). The fee, the bill, the cash report and the message need the marketplace's
  * options vendor_service_billing and vendor_service_messages; a guest's contact needs vendor_service_guest_contact.
  *
+ * Checked on the shop 27 Dec 2026 (Selldone's next update): a refused step answers 422 with a "reason" beside the
+ * general sentence (seen: confirm_first for ToCustomer on a new booking, cash_review_pending for a no-show or an
+ * Undo once cash was reported; the contract also lists no_show_too_early, payment_required, parent_completed,
+ * order_completed, undo_expired, withdrawn and others), kept on PanelError.reason; OrderConfirm also confirms a
+ * reservation that waits for the doctor (capacity.approval "manual": the patient's line went from "pending" to
+ * "confirmed"); the time zone of a visit can change while visits are booked ahead (each booking keeps its own zone
+ * and moment), the length still cannot; PUT /vendors/{v} takes service_timezone, the zone a doctor's new visits
+ * start with.
+ *
  * The dev server can open the panel on saved answers of these same calls (?demo=<vendor id>, files in the ignored
  * folder dev-fixtures/panel, copied from the workspace's data/vendor-panel-fixtures): nothing is sent then, and a
  * change is kept only in the page. A production build has no demo.
@@ -47,9 +56,12 @@ import { freshToken, signOut } from "./dx-panel-auth";
 
 export class PanelError extends Error {
   status: number;
-  constructor(message: string, status = 0) {
+  /** Selldone's own word for why a step was refused ("confirm_first", "cash_review_pending", …), "" when none */
+  reason: string;
+  constructor(message: string, status = 0, reason = "") {
     super(message);
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -133,8 +145,9 @@ async function call(method: string, path: string, opts: Opts = {}): Promise<any>
     signOut();
     throw new PanelError("signed-out", 401);
   }
-  if (!res.ok) throw new PanelError((data && (data.error_msg || data.message)) || "HTTP " + res.status, res.status);
-  if (data && data.error === true) throw new PanelError(data.error_msg || "error", res.status);
+  const reason = data && typeof data.reason === "string" ? data.reason : "";
+  if (!res.ok) throw new PanelError((data && (data.error_msg || data.message)) || "HTTP " + res.status, res.status, reason);
+  if (data && data.error === true) throw new PanelError(data.error_msg || "error", res.status, reason);
   return data;
 }
 
@@ -326,6 +339,13 @@ export async function saveHours(v: number | string, productId: number | string, 
     return { success: true };
   }
   return call("POST", `/vendors/${v}/products/${productId}/outputs`, { body: { outputs } });
+}
+
+/** The zone a doctor's new visits start with (the vendor profile's service_timezone): kept the same as the visit's
+ *  own zone, so Selldone's dashboard and a second visit of this doctor start right. Nothing in a demo. */
+export async function saveVendorZone(v: number | string, zone: string): Promise<any> {
+  if (demoVendor) return { success: true };
+  return call("PUT", `/vendors/${v}`, { body: { service_timezone: zone || null } });
 }
 
 export async function listTransactions(v: number | string, account: number | string): Promise<any[]> {

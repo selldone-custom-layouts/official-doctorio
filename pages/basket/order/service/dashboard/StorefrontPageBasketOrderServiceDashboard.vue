@@ -27,12 +27,18 @@
   own behaviour. Selldone's own service row (tasks, rental dates, a subscription, a charge) shows only for lines that
   have such a part: for an appointment it repeated the visit's time with an empty date field and a weekly hours grid,
   so a visit shows instead, in its own line, the time the clinic recorded when it differs from the hour booked.
+
+  1.4.0 (Selldone's update of 26 Dec 2026). The steps follow the doctor: each line of the patient's order now
+  carries the doctor's own step (items[].vendor_service_state, dx-data's dxVisitStage), so "Confirmed" and "Visit
+  completed" show when the doctor presses them in the panel, and a visit the doctor marked as not attended says
+  so. A visit shows the patient's own time under the clinic's when the booking kept their time zone, and "Add to my
+  calendar" gives a calendar file with the visit's real moment.
 -->
 <template>
   <div class="dx-order">
     <section :aria-label="t('dx.od.stepsAria', 'Where this booking stands')" class="dx-box dx-od-steps">
       <ol :class="{ '-off': cancelled }">
-        <li v-for="(st, i) in steps" :key="st.key" :aria-current="i === step && !cancelled ? 'step' : undefined" :class="{ '-done': !cancelled && !unpaid && i <= step }">
+        <li v-for="(st, i) in steps" :key="st.key" :aria-current="i === step && !cancelled ? 'step' : undefined" :class="{ '-done': !cancelled && reached && i <= step }">
           <span aria-hidden="true" class="dx-od-dot"><ly-icon :name="st.icon" /></span>
           <b>{{ st.label }}</b>
           <small>{{ st.text }}</small>
@@ -58,7 +64,10 @@
             <span v-if="reservationOf(it)?.note && !cancelled" class="dx-note">{{ reservationOf(it).note }}</span>
             <!-- the time the clinic itself recorded on the visit (Selldone's service_item.reserved_at) -->
             <span v-if="clinicTimeOf(it) && !cancelled" class="dx-note dx-od-set"><b>{{ t("dx.od.clinicTime", "Time set by the clinic") }}</b> · {{ clinicTimeOf(it) }}</span>
-            <span v-if="zoneOf(it)" class="dx-note">{{ t("dx.bk.zone", "Times are shown in the clinic’s time zone ({zone}).", { zone: zoneOf(it) }) }}</span>
+            <!-- the patient's own time, when the booking kept their time zone and its clock differs from the clinic's -->
+            <span v-if="yourOf(it) && !cancelled" class="dx-my">{{ yourOf(it) }}</span>
+            <span v-if="zoneOf(it)" class="dx-note">{{ yourOf(it) ? t("dx.od.zoneClinic2", "The clinic’s time zone is {zone}.", { zone: zoneOf(it) }) : t("dx.bk.zoneOne", "Times are shown in the clinic’s time zone: {zone}.", { zone: zoneOf(it) }) }}</span>
+            <button v-if="canCalendar(it)" class="dx-textbtn dx-od-cal" type="button" @click="addToCalendar(it)"><ly-icon name="cal" />{{ t("dx.od.calendar", "Add to my calendar") }}</button>
             <dl v-if="answersOf(it).length" class="dx-od-kv" data-shop-text>
               <template v-for="r in answersOf(it)" :key="r.k">
                 <dt>{{ r.k }}</dt>
@@ -128,12 +137,9 @@ import SShopServiceTasks from "@selldone/components-vue/storefront/product/servi
 import SShopShareOrderButton from "@selldone/components-vue/storefront/order/share-order/SShopShareOrderButton.vue";
 import { productImage } from "../../../../../components/kalio/kalio-catalog";
 import { t } from "../../../../../components/kalio/i18n/kalio-i18n";
-import { Basket } from "@selldone/core-js";
 import { ServiceTypes } from "@selldone/core-js/enums/product/ServiceTypes.ts";
-import { dxAllReleased, dxAwaitsFee, dxLineAgreed, dxOrderAgreed, dxPayWhere, dxVisitType, dxClinicTime, dxDepositNote, dxIsVisit, dxLineNote, dxOrderAwaitsFee, dxMoney, dxReservation, dxVisitAnswers, dxVisitWhen } from "../../../../../components/ly/dx/dx-data";
+import { dxAllReleased, dxAwaitsFee, dxLineAgreed, dxOrderAgreed, dxPayWhere, dxVisitType, dxClinicTime, dxDepositNote, dxIsVisit, dxLineNote, dxOrderAwaitsFee, dxMoney, dxReservation, dxVisitAnswers, dxVisitCalendar, dxVisitInstant, dxVisitStage, dxVisitWhen, dxVisitYourLine, dxVisitZoneWord } from "../../../../../components/ly/dx/dx-data";
 
-/* Selldone's service-order stages, in order (Review, Confirmation, Preparation, Delivered) */
-const STAGES = Object.keys(Basket.ServiceOrderStates || {}).length ? Object.keys(Basket.ServiceOrderStates) : ["CheckQueue", "OrderConfirm", "PreparingOrder", "ToCustomer"];
 
 export default {
   name: "StorefrontPageBasketOrderServiceDashboard",
@@ -158,12 +164,18 @@ export default {
     released() {
       return dxAllReleased(this.basket);
     },
-    /* cancelled, rejected, or every time released: no step is shown as reached */
+    /* where the booking stands: the doctor's own steps when the order carries them (dx-data, dxVisitStage) */
+    stage() {
+      return dxVisitStage(this.basket);
+    },
+    /* cancelled, rejected, every time released, or closed by the doctor (did not come, could not take it): no step
+       is shown as reached */
     cancelled() {
-      return this.basket?.status === "Canceled" || this.rejected || this.released;
+      return this.basket?.status === "Canceled" || this.rejected || this.released || !!this.stage.ended;
     },
     cancelledText() {
-      if (this.rejected) return t("dx.od.rejected", "The clinic could not take this booking. The visit will not take place.");
+      if (this.stage.ended === "noShow" && this.basket?.status !== "Canceled" && !this.rejected) return t("dx.od.noShow", "The clinic recorded that this visit did not take place because the patient did not come. If that is not right, write to the clinic in the messages below.");
+      if (this.rejected || this.stage.ended === "rejected") return t("dx.od.rejected", "The clinic could not take this booking. The visit will not take place.");
       if (this.basket?.status !== "Canceled" && this.released) return t("dx.od.releasedAll", "The clinic released the time of this booking. The visit will not take place.");
       return t("dx.od.cancelled", "This booking was cancelled. Nothing more will happen with it.");
     },
@@ -201,10 +213,14 @@ export default {
         { key: "done", icon: "heart", label: t("dx.od.stCompleted", "Visit completed"), text: t("dx.od.stCompletedP", "The visit has taken place.") },
       ];
     },
-    /* where the order is among Selldone's stages (an unknown state counts as the first) */
+    /* where the booking is among the four steps (an unknown state counts as the first) */
     step() {
-      const at = STAGES.indexOf(this.basket?.delivery_state);
-      return Math.min(Math.max(at, 0), 3);
+      return Math.min(Math.max(this.stage.step, 0), 3);
+    },
+    /* the steps count as reached: the booking is with the clinic. An order that still waits for its online payment
+       is not, unless the doctor has already taken a step on it; a visit paid at the clinic never waits for one. */
+    reached() {
+      return !this.unpaid || this.paysClinic || (this.stage.fromDoctor && this.stage.step > 0);
     },
     /** Bank transfers still waiting: their details and the receipt upload. */
     transfers() {
@@ -255,7 +271,34 @@ export default {
       return dxClinicTime(it, this.shop?.name);
     },
     zoneOf(it) {
-      return dxIsVisit(it) ? String(it.preferences?.appointment?.timezone || "") : "";
+      return dxIsVisit(it) ? dxVisitZoneWord(it, this.shop?.name) : "";
+    },
+    yourOf(it) {
+      return dxVisitYourLine(it, this.shop?.name);
+    },
+    /* a calendar file makes sense for a visit that is still to come */
+    canCalendar(it) {
+      if (this.cancelled || this.stage.step >= 3 || !dxIsVisit(it) || dxReservation(it)?.key === "released") return false;
+      const at = dxVisitInstant(it, this.shop?.name);
+      return Number.isFinite(at) && at > Date.now();
+    },
+    /* the visit as a calendar file (its real moment, so the patient's calendar shows it on their own clock) */
+    addToCalendar(it) {
+      const doctor = String(it.product?.title || "").trim();
+      const ics = dxVisitCalendar(it, {
+        shop: this.shop?.name,
+        title: doctor ? t("dx.od.calTitle", "Visit with {name}", { name: doctor }) : t("dx.od.calTitleNone", "Clinic visit"),
+        note: t("dx.od.calWhen", "At the clinic: {when} ({zone})", { when: dxVisitWhen(it, this.shop?.name).replace(/[\u00a0\u2060]/g, (c) => (c === "\u00a0" ? " " : "")), zone: dxVisitZoneWord(it, this.shop?.name) }),
+        url: window.location.href.split("?")[0],
+      });
+      if (!ics) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+      link.download = "visit-" + (it.id || "") + ".ics";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 4000);
     },
     answersOf(it) {
       return dxVisitAnswers(it, this.shop?.name);

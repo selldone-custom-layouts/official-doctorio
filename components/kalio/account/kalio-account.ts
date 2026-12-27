@@ -26,7 +26,7 @@ declare const window: any;
    Overview route is always on ("home" here is what the router reads to
    route /user to KalioAccountHome); the orders list keeps design A's cards
    (ORDERS_DESK). VITE_KALIO_ACCOUNT is no longer read. */
-import { dxAllReleased, dxOrderAgreed, dxOrderAwaitsFee } from "../../ly/dx/dx-data";
+import { dxAllReleased, dxOrderAgreed, dxOrderAwaitsFee, dxVisitStage } from "../../ly/dx/dx-data";
 
 export const ACCOUNT_STYLE: "home" | "desk" = "home";
 export const ORDERS_DESK = true;
@@ -238,6 +238,17 @@ export function standing(order: any): { tone: string; key: string; word: string;
     return order.reject
       ? { tone: "off", key: "rejected", word: t("orders.status.notAccepted", "Not accepted"), icon: "close" }
       : { tone: "off", key: "cancelled", word: t("orders.status.cancelled", "Cancelled"), icon: "close" };
+  /* Doctorio 1.4.0: the doctor's own steps, which Selldone puts on each line of the patient's order and of the
+     order list's rows (items[].vendor_service_state). A visit paid at the clinic stays "Reserved" to its end, so
+     this is read before the payment states. */
+  if ((order.type || ORDER_KIND) === "SERVICE") {
+    const stage = dxVisitStage(account.details[order.id] || order);
+    if (stage.ended === "noShow") return { tone: "off", key: "no-show", word: t("dx.od.listNoShow", "Did not take place"), icon: "close" };
+    if (stage.ended) return { tone: "off", key: stage.ended === "rejected" ? "rejected" : "cancelled", word: stage.ended === "rejected" ? t("orders.status.notAccepted", "Not accepted") : t("orders.status.cancelled", "Cancelled"), icon: "close" };
+    if (stage.fromDoctor && stage.step >= 3) return { tone: "ok", key: "delivered", word: t("orders.status.delivered", "Delivered"), icon: "check" };
+    if (stage.fromDoctor && stage.step === 2) return { tone: "prep", key: "preparing", word: t("orders.status.beingPrepared", "Being prepared"), icon: "inventory_2" };
+    if (stage.fromDoctor && stage.step === 1) return { tone: "prep", key: "confirmed", word: t("orders.status.confirmed", "Confirmed"), icon: "thumb_up" };
+  }
   /* Doctorio: a visit booked without a payment is not waiting for one (its fee is paid to the clinic) */
   if (order.status === "Reserved" && (order.type || ORDER_KIND) === "SERVICE" && (dxOrderAwaitsFee(account.details[order.id] || order) || !(Number(order.price) > 0)))
     return { tone: "prep", key: "awaits-fee", word: t("dx.pc.status", "Booked"), icon: "check" };

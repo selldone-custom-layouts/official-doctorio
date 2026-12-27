@@ -17,6 +17,9 @@
   A request (1.1.10; dx-data dxOrderAgreed): Selldone takes no payment of the order itself, the clinic sets the fee
   on the order and collects it with bills (seen on SS-29, 23 Dec 2026: fee $75, one bill of $75 confirmed as paid in
   cash by the clinic, the order became Payed with no payment of its own). So the first row is the fee as a figure
+  A bill the doctor reported as paid in cash waits for the marketplace's confirmation (Selldone's
+  bills[].cash_review_pending / cash_receipt_status "pending", since 26 Dec 2026; read on the shop 27 Dec): it
+  reads "Paid at the clinic · being confirmed", cannot be paid online meanwhile and is not counted as still to pay.
   (Pay at the clinic / To pay / Partly paid / Paid, from the paid bills; before the clinic puts the fee on the
   order, the fee the visit was booked at) and never a payment: "Paid so far" is the bills'.
 -->
@@ -63,6 +66,10 @@
       <div>
         <dt>{{ t("dx.pay.paidSoFar", "Paid so far") }}</dt>
         <dd class="money">{{ money(sums.paid) }}</dd>
+      </div>
+      <div v-if="sums.review > 0">
+        <dt>{{ t("dx.pay.inReview", "Cash being confirmed") }}</dt>
+        <dd class="money">{{ money(sums.review) }}</dd>
       </div>
       <div v-if="sums.due > 0" class="-due">
         <dt>{{ t("dx.pay.stillDue", "Still to pay") }}</dt>
@@ -119,12 +126,17 @@ export default {
     billsPaid() {
       return this.fix(this.bills.filter((x) => x.status === "PAYED").reduce((s, x) => s + (Number(x.price) || 0), 0));
     },
+    /* waiting bills the patient still has to pay: not the ones the doctor already reported as paid in cash */
     billsPending() {
-      return this.fix(this.bills.filter((x) => x.status === "PENDING").reduce((s, x) => s + (Number(x.price) || 0), 0));
+      return this.fix(this.bills.filter((x) => x.status === "PENDING" && !this.inReview(x)).reduce((s, x) => s + (Number(x.price) || 0), 0));
+    },
+    /* cash the doctor reported, waiting for the marketplace's confirmation */
+    billsReview() {
+      return this.fix(this.bills.filter((x) => this.inReview(x)).reduce((s, x) => s + (Number(x.price) || 0), 0));
     },
     /* a request's fee still to collect */
     feeDue() {
-      return this.agreedOrder && !this.awaitsFee ? Math.max(this.fix(Number(this.total) - this.billsPaid), 0) : 0;
+      return this.agreedOrder && !this.awaitsFee ? Math.max(this.fix(Number(this.total) - this.billsPaid - this.billsReview), 0) : 0;
     },
     awaitsFee() {
       return dxOrderAwaitsFee(this.basket);
@@ -205,18 +217,22 @@ export default {
       if (this.agreedOrder) {
         const due = this.feeDue;
         const part = due > 0 && this.billsPaid > 0;
+        /* the whole fee is covered, part of it by cash the marketplace has still to confirm */
+        const review = !this.cancelled && due <= 0 && this.billsReview > 0;
         return {
-          state: this.cancelled ? "off" : due > 0 ? "wait" : "ok",
-          icon: this.cancelled ? "close" : due > 0 ? "doc" : "check",
+          state: this.cancelled ? "off" : review ? "busy" : due > 0 ? "wait" : "ok",
+          icon: this.cancelled ? "close" : review ? "cash" : due > 0 ? "doc" : "check",
           label: this.firstLabel,
           how: this.cancelled
             ? ""
-            : part
+            : review
+              ? t("dx.pay.cashFee", "Paid in cash at the clinic. The payment is being confirmed.")
+              : part
               ? t("dx.req.feePart", "{amount} still to pay", { amount: this.money(due) })
               : due > 0
                 ? t("dx.pc.payHow", "Nothing was charged at booking. You pay the clinic at your visit.")
                 : t("dx.req.feePaid", "Collected by the clinic’s bills below."),
-          word: this.cancelled ? t("dx.pay.cancelled", "Cancelled") : part ? t("dx.req.partPaid", "Partly paid") : due > 0 ? this.dueWord : t("ly.od.paid", "Paid"),
+          word: this.cancelled ? t("dx.pay.cancelled", "Cancelled") : review ? t("dx.pay.checking", "Being confirmed") : part ? t("dx.req.partPaid", "Partly paid") : due > 0 ? this.dueWord : t("ly.od.paid", "Paid"),
           amount: this.total,
           currency: this.basket?.currency,
         };
@@ -233,7 +249,7 @@ export default {
       };
     },
     billRows() {
-      const firstPending = this.bills.find((b) => b.status === "PENDING" && !b.payment);
+      const firstPending = this.bills.find((b) => b.status === "PENDING" && !b.payment && !this.inReview(b));
       return this.bills.map((bill, i) => {
         const label = t("dx.pay.bill", "Clinic bill {n}", { n: i + 1 });
         const issued = bill.created_at ? t("dx.pay.issued", "Issued {date}", { date: this.day(bill.created_at) }) : "";
@@ -254,6 +270,8 @@ export default {
           return { bill, label, state: "ok", icon: p && !cash ? "check" : "cash", word: t("ly.od.paid", "Paid"), how: [way, at].filter(Boolean).join(" · "), action: "" };
         }
         if (bill.status === "CANCELED") return { bill, label, state: "off", icon: "close", word: t("dx.pay.cancelled", "Cancelled"), how: issued, action: "" };
+        /* the doctor reported this bill as paid in cash; the marketplace has still to confirm it: nothing to pay */
+        if (this.inReview(bill)) return { bill, label, state: "busy", icon: "cash", word: t("dx.pay.checking", "Being confirmed"), how: t("dx.pay.cashReview", "Paid in cash at the clinic. The clinic recorded it and it is being confirmed."), action: "" };
         /* a payment already attached to a waiting bill is being confirmed: nothing to press */
         if (bill.payment) return { bill, label, state: "busy", icon: "clock", word: t("dx.pay.checking", "Being confirmed"), how: issued, action: "" };
         const online = this.onlineWays(bill.currency).length > 0;
@@ -274,17 +292,21 @@ export default {
       if (this.bills.some((x) => x.currency && x.currency !== b.currency)) return null;
       /* a request: the bills are the only payments; what is still due is the rest of the fee, or the waiting
          bills when they ask for more (extra services) */
-      if (this.agreedOrder) return { paid: this.billsPaid, due: this.cancelled ? 0 : this.awaitsFee ? Math.max(this.expected || 0, this.billsPending) : Math.max(this.feeDue, this.billsPending) };
+      if (this.agreedOrder) return { paid: this.billsPaid, review: this.cancelled ? 0 : this.billsReview, due: this.cancelled ? 0 : this.awaitsFee ? Math.max(this.fix((this.expected || 0) - this.billsReview), this.billsPending, 0) : Math.max(this.feeDue, this.billsPending) };
       const live = this.bills.filter((x) => x.status !== "CANCELED");
       const paidFirst = this.firstPaid ? this.firstAmount : 0;
       const dueFirst = !this.firstPaid && this.first.state !== "off" ? this.firstAmount : 0;
       const paid = paidFirst + live.filter((x) => x.status === "PAYED").reduce((s, x) => s + (Number(x.price) || 0), 0);
-      const due = dueFirst + live.filter((x) => x.status === "PENDING").reduce((s, x) => s + (Number(x.price) || 0), 0);
-      return { paid: this.fix(paid), due: this.cancelled ? 0 : this.fix(due) };
+      const due = dueFirst + live.filter((x) => x.status === "PENDING" && !this.inReview(x)).reduce((s, x) => s + (Number(x.price) || 0), 0);
+      return { paid: this.fix(paid), review: this.cancelled ? 0 : this.billsReview, due: this.cancelled ? 0 : this.fix(due) };
     },
   },
   methods: {
     t,
+    /* a waiting bill whose cash the doctor reported (Selldone marks it until the marketplace confirms or declines) */
+    inReview(bill) {
+      return bill?.status === "PENDING" && (bill.cash_review_pending === true || bill.cash_receipt_status === "pending");
+    },
     day(at) {
       const d = new Date(at);
       return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(this.$i18n?.locale || "en", { month: "short", day: "numeric", year: "numeric" });

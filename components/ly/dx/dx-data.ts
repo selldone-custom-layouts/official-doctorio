@@ -13,6 +13,7 @@ import {
   getServiceTimezone,
 } from "@selldone/components-vue/storefront/product/service/service-appointment";
 import { t } from "../../kalio/i18n/kalio-i18n";
+import { clockIn, sameClock, zoneOffset, zonePlace, zonedInstant } from "./dx-zones";
 
 declare const window: any;
 
@@ -525,6 +526,158 @@ export function dxVisitWhen(line: any, shop?: string): string {
   /* a no-break space alone is not enough: a line may still break after a dash, so a word joiner follows it */
   const hours = (shared ? dxHourRange(hour) : dxHourLabel(hour)).replace(/ /g, "\u00a0").replace(/–/g, "–\u2060");
   return `${dxDayLabel(String(ap.date))} · ${hours}`;
+}
+
+//―――――――――――――――――――――― The patient's own time (Selldone, 26 Dec 2026) ――――――――――――――――――――
+/*
+ * A booking can keep the patient's own time zone beside the clinic's: the booking box sends it as
+ * preferences.appointment.customer_timezone (when the shop's service_customer_timezone is not off) and the order
+ * line returns it on service_reservation.customer_timezone. The visit itself stays on the clinic's clock, which is
+ * also what Selldone's own messages name, so every page keeps the clinic's time first and says the patient's own
+ * time as a second line when the two clocks differ at that moment.
+ */
+
+/** The zone of the clinic's clock for a booked line: the zone the line was booked in, else the visit's own. */
+export function dxVisitZone(line: any, shop?: string): string {
+  return String(line?.preferences?.appointment?.timezone || line?.service_reservation?.timezone || dxVisitProduct(line, shop)?.outputs?.timezone || "");
+}
+
+/**
+ * The moment a booked visit starts (epoch ms; NaN when it cannot be told): the reservation's own start when the
+ * order line carries it (Selldone writes it in UTC, "2026-12-29 17:00:00"), else the booked clock time in the
+ * clinic's zone.
+ */
+export function dxVisitInstant(line: any, shop?: string): number {
+  const raw = line?.service_reservation?.requested_start_at;
+  if (raw) {
+    const text = String(raw).replace(" ", "T");
+    const at = Date.parse(/[zZ]$|[+-]\d\d:?\d\d$/.test(text) ? text : text + "Z");
+    if (Number.isFinite(at)) return at;
+  }
+  if (!dxIsVisit(line)) return NaN;
+  const ap = line.preferences.appointment;
+  const zone = dxVisitZone(line, shop);
+  /* the native hour 24 is midnight at the start of the booked day */
+  return zone ? zonedInstant(String(ap.date), (Number(ap.hour) % 24) * 60 + (Number(ap.minute) || 0), zone) : NaN;
+}
+
+/** The patient's own zone kept with a booked line; "" when none is kept, or when it reads the clinic's clock at
+ *  the visit (then there is nothing to add). */
+export function dxVisitYourZone(line: any, shop?: string): string {
+  const zone = String(line?.service_reservation?.customer_timezone || line?.preferences?.appointment?.customer_timezone || "");
+  if (!zone) return "";
+  const at = dxVisitInstant(line, shop);
+  const clinic = dxVisitZone(line, shop);
+  if (!Number.isFinite(at) || !clinic) return "";
+  try {
+    return sameClock(zone, clinic, at) ? "" : zone;
+  } catch {
+    return "";
+  }
+}
+
+/** A moment on a zone's clock, in the words of dxVisitWhen: "Tue, Dec 29 · 6:00 PM" (a shared hour as a window). */
+export function dxWhenIn(at: number, zone: string, shared = false): string {
+  if (!Number.isFinite(at) || !zone) return "";
+  try {
+    const c = clockIn(at, zone);
+    const hours = (shared ? dxHourRange(c.minutes / 60) : dxHourLabel(c.minutes / 60)).replace(/ /g, "\u00a0").replace(/–/g, "–\u2060");
+    return `${dxDayLabel(c.date)} · ${hours}`;
+  } catch {
+    return "";
+  }
+}
+
+/** "Your time: Tue, Dec 29 · 6:00 PM (Berlin, GMT+1)"; "" when the booking keeps no zone of the patient's that
+ *  differs from the clinic's. One line for the cart, the checkout, the visit's page and My visits. */
+export function dxVisitYourLine(line: any, shop?: string): string {
+  const zone = dxVisitYourZone(line, shop);
+  if (!zone) return "";
+  const at = dxVisitInstant(line, shop);
+  const when = dxWhenIn(at, zone, dxVisitShared(line, shop));
+  if (!when) return "";
+  const offset = zoneOffset(zone, at);
+  return t("dx.my.line", "Your time: {when} ({zone})", { when, zone: zonePlace(zone) + (offset ? ", " + offset : "") });
+}
+
+/** "Los Angeles (GMT−8)": the clinic's clock of a booked line in words, for the note under a visit's time. */
+export function dxVisitZoneWord(line: any, shop?: string): string {
+  const zone = dxVisitZone(line, shop);
+  if (!zone) return "";
+  const at = dxVisitInstant(line, shop);
+  const offset = zoneOffset(zone, Number.isFinite(at) ? at : Date.now());
+  return zonePlace(zone) + (offset ? " (" + offset + ")" : "");
+}
+
+/**
+ * A calendar file (.ics) for a booked visit, with its real moment, so the patient's own calendar shows it on their
+ * own clock. "" when the moment is not known. The end is the reservation's own end, else the visit's length.
+ */
+export function dxVisitCalendar(line: any, opts: { shop?: string; title: string; note?: string; url?: string }): string {
+  const from = dxVisitInstant(line, opts.shop);
+  if (!Number.isFinite(from)) return "";
+  const ap = line?.preferences?.appointment || {};
+  const rawEnd = line?.service_reservation?.requested_end_at;
+  let to = rawEnd ? Date.parse(String(rawEnd).replace(" ", "T") + "Z") : NaN;
+  if (!Number.isFinite(to) || to <= from) {
+    const length = DX_SLOT_LENGTHS.includes(Number(ap.slot_minutes)) ? Number(ap.slot_minutes) : dxSlotMinutes(dxVisitProduct(line, opts.shop)?.outputs);
+    to = from + length * 60000;
+  }
+  const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const esc = (v: string) => String(v || "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Doctorio//Visit//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:visit-${line?.id || from}@${typeof location !== "undefined" ? location.hostname : "doctorio"}`,
+    `DTSTAMP:${stamp(Date.now())}`,
+    `DTSTART:${stamp(from)}`,
+    `DTEND:${stamp(to)}`,
+    `SUMMARY:${esc(opts.title)}`,
+    ...(opts.note ? [`DESCRIPTION:${esc(opts.note)}`] : []),
+    ...(opts.url ? [`URL:${opts.url}`] : []),
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+}
+
+//―――――――――――――――――――――― Where a booking stands, from the doctor's own steps ――――――――――――――――――――
+
+/** The doctor's steps Selldone puts on each line of the patient's order (items[].vendor_service_state). */
+const DX_VENDOR_STEPS: Record<string, number> = { CheckQueue: 0, OrderConfirm: 1, PreparingOrder: 2, ToCustomer: 3 };
+const DX_VENDOR_ENDS: Record<string, "noShow" | "rejected" | "canceled"> = { CustomerNoShow: "noShow", Rejected: "rejected", Canceled: "canceled" };
+
+export type DxStage = {
+  /** 0 booked · 1 confirmed · 2 in progress · 3 completed */
+  step: number;
+  /** the doctor closed it another way: the patient did not come, the doctor could not take it, it was cancelled */
+  ended: "" | "noShow" | "rejected" | "canceled";
+  /** read from the doctor's own steps (false: only the order's own state was known) */
+  fromDoctor: boolean;
+};
+
+/**
+ * Where a booked visit stands for the patient. In a marketplace the doctor works on the vendor's own order and the
+ * patient's order keeps its first state (seen on the shop: delivery_state stays "CheckQueue" whatever the doctor
+ * presses); since Selldone's update of 26 Dec 2026 each line of the patient's order carries the doctor's step as
+ * vendor_service_state (CheckQueue, OrderConfirm, PreparingOrder, ToCustomer, CustomerNoShow, Rejected, Canceled;
+ * read on the shop 27 Dec 2026, also on the rows of the order list). With several visits in one booking the page
+ * shows the least advanced one; a booking is "ended" only when every visit ended the same way. Without that field
+ * (a shop that is not a marketplace, an order from before the update) the order's own delivery_state is read.
+ */
+export function dxVisitStage(order: any): DxStage {
+  const own = Math.max(0, ["CheckQueue", "OrderConfirm", "PreparingOrder", "ToCustomer"].indexOf(String(order?.delivery_state || "")));
+  const states: string[] = (Array.isArray(order?.items) ? order.items : []).map((it: any) => String(it?.vendor_service_state || "")).filter((x: string) => x in DX_VENDOR_STEPS || x in DX_VENDOR_ENDS);
+  if (!states.length) return { step: order?.delivery_state === "SentOrder" ? 3 : own, ended: "", fromDoctor: false };
+  if (order?.delivery_state === "ToCustomer" || order?.delivery_at) return { step: 3, ended: "", fromDoctor: true };
+  const ends = states.map((x) => DX_VENDOR_ENDS[x] || "");
+  if (ends.every(Boolean)) return { step: 0, ended: ends.every((e) => e === ends[0]) ? ends[0] : "canceled", fromDoctor: true };
+  /* the visits still on: the least advanced of them */
+  const steps = states.filter((x) => x in DX_VENDOR_STEPS).map((x) => DX_VENDOR_STEPS[x]);
+  return { step: Math.min(...steps), ended: "", fromDoctor: true };
 }
 
 /**

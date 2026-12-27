@@ -14,14 +14,17 @@
   share one. Everything else on the product's outputs is sent back as it came.
 
   The clinic's time zone (outputs.timezone, an IANA name) is the doctor's to choose too (1.3.2): the hours are
-  clock times in it and patients read it when they book. Seen on the shop 26 Dec 2026: Selldone takes today's IANA
-  names only (422 "must be a valid zone" for "Asia/Calcutta", which a browser still lists; dx-panel-data's zoneNow
-  renames those), and keeps the zone, like the length, while a visit is booked ahead.
+  clock times in it and patients read it when they book. Selldone takes today's IANA names only (422 "must be a
+  valid zone" for "Asia/Calcutta", which a browser still lists; dx-zones' zoneNow renames those). Since Selldone's
+  update of 26 Dec 2026 (tried on the shop 27 Dec) the zone can change while visits are booked ahead: each booking
+  keeps the zone it was booked in and its real moment, so a booked visit reads another hour on the new clock; the
+  editor says so. The length of a visit is still kept while a visit is booked ahead. After a save that changed
+  the zone, the same zone is written on the doctor's vendor profile (service_timezone, what a new visit of this
+  doctor starts with).
 
-  Confirming by hand (capacity.approval "manual") is not offered to a doctor: seen on the shop 26 Dec 2026, a
-  vendor's Confirm changes the vendor's own order only, the patient's reservation stays "pending" until the
-  marketplace confirms it, and the Vendor API has no call for that. A visit that is on manual already shows the
-  card, so its doctor can go back to "Booked at once".
+  Confirming by hand (capacity.approval "manual") is the doctor's choice again (1.4.0): since the same update the
+  doctor's Confirm on a booking also confirms the patient's reservation (tried on the shop 27 Dec 2026: the
+  patient's line went from "pending" to "confirmed"), so the patient is told.
 -->
 <template>
   <form class="dxp-hours" @submit.prevent="save">
@@ -33,16 +36,16 @@
       <!-- the clinic's time zone: the hours below are in it, and patients see it when they book -->
       <label class="dxp-field dxp-hzone">
         <span>{{ t("dx.vp.h.zone", "Time zone of your clinic") }}</span>
-        <select v-model="zone" :disabled="locked" class="dxp-in">
+        <select v-model="zone" class="dxp-in">
           <option v-if="!zone" disabled value="">{{ t("dx.vp.h.zonePick", "Choose a time zone") }}</option>
           <optgroup v-if="zoneTop.length" :label="t('dx.vp.h.zoneTop', 'Suggested')">
             <option v-for="z in zoneTop" :key="'top-' + z.id" :value="z.id">{{ z.word }}</option>
           </optgroup>
-          <optgroup v-for="g in zoneGroups" :key="g.region" :label="regionWord(g.region)">
+          <optgroup v-for="g in zoneGroups" :key="g.region" :label="zoneRegionWord(g.region)">
             <option v-for="z in g.zones" :key="z.id" :value="z.id">{{ z.word }}</option>
           </optgroup>
         </select>
-        <small v-if="locked" class="dxp-muted -small">{{ t("dx.vp.h.zoneLocked", { one: "1 visit is booked ahead. The time zone can change once no visit is waiting.", other: "{n} visits are booked ahead. The time zone can change once no visit is waiting." }, { n: upcoming }) }}</small>
+        <small v-if="zoneMoved && locked" class="dxp-muted -small">{{ t("dx.vp.h.zoneBooked", { one: "Your hours do not move: 9:00 AM stays 9:00 AM, now in {city} time. The 1 visit already booked stays at its real moment, so it will show at another hour on this clock.", other: "Your hours do not move: 9:00 AM stays 9:00 AM, now in {city} time. The {n} visits already booked stay at their real moment, so they will show at another hour on this clock." }, { n: upcoming, city: zoneCityWord }) }}</small>
         <small v-else-if="zoneMoved" class="dxp-muted -small">{{ t("dx.vp.h.zoneMoved", "Your hours do not move: 9:00 AM stays 9:00 AM, now in {city} time. Patients see this after you save.", { city: zoneCityWord }) }}</small>
         <small v-else class="dxp-muted -small">{{ t("dx.vp.h.zoneHint", "The hours below are in this time zone. Patients see it when they book.") }}</small>
       </label>
@@ -125,10 +128,10 @@
         </ul>
       </section>
 
-      <section v-if="canApprove && wasManual" class="dxp-card">
+      <section v-if="canApprove" class="dxp-card">
         <h2>{{ t("dx.vp.approval", "New bookings") }}</h2>
         <label class="dxp-radio"><input v-model="approval" type="radio" value="automatic" /><span><b>{{ t("dx.vp.h.auto", "Booked at once") }}</b><small>{{ t("dx.vp.h.autoHint", "The patient gets the time right away.") }}</small></span></label>
-        <label class="dxp-radio"><input v-model="approval" type="radio" value="manual" /><span><b>{{ t("dx.vp.h.manual", "I confirm each one") }}</b><small>{{ t("dx.vp.h.manualHint2", "The patient waits until Doctorio confirms the time. Your Confirm here is not shown to the patient.") }}</small></span></label>
+        <label class="dxp-radio"><input v-model="approval" type="radio" value="manual" /><span><b>{{ t("dx.vp.h.manual", "I confirm each one") }}</b><small>{{ t("dx.vp.h.manualHint3", "The time is held and the patient reads “waiting for the clinic” until you press Confirm on the booking.") }}</small></span></label>
       </section>
     </div>
 
@@ -150,7 +153,8 @@
 <script>
 import LyIcon from "../../LyIcon.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
-import { saveHours } from "./dx-panel-api";
+import { zoneRegionWord } from "../dx-zones";
+import { saveHours, saveVendorZone } from "./dx-panel-api";
 import { SLOT_LENGTHS, WEEKDAYS, dayWord, deviceZone, hourWord, hoursToRanges, longDay, rangesToHours, slotLength, slotStarts, timeWord, todayIn, zoneCity, zoneList, zoneWord } from "./dx-panel-data";
 import { say } from "./dx-panel-toast";
 import { freeUnsaved, holdUnsaved } from "./dx-panel-unsaved";
@@ -308,22 +312,7 @@ export default {
       return longDay(date) + ", " + date.slice(0, 4);
     },
     /* the first part of a zone's name ("America") as the head of its group */
-    regionWord(region) {
-      const words = {
-        Africa: t("dx.vp.h.zr.africa", "Africa"),
-        America: t("dx.vp.h.zr.america", "Americas"),
-        Antarctica: t("dx.vp.h.zr.antarctica", "Antarctica"),
-        Arctic: t("dx.vp.h.zr.arctic", "Arctic"),
-        Asia: t("dx.vp.h.zr.asia", "Asia"),
-        Atlantic: t("dx.vp.h.zr.atlantic", "Atlantic Ocean"),
-        Australia: t("dx.vp.h.zr.australia", "Australia"),
-        Europe: t("dx.vp.h.zr.europe", "Europe"),
-        Indian: t("dx.vp.h.zr.indian", "Indian Ocean"),
-        Pacific: t("dx.vp.h.zr.pacific", "Pacific Ocean"),
-        UTC: t("dx.vp.h.zr.utc", "Other"),
-      };
-      return words[region] || region;
-    },
+    zoneRegionWord,
     untilHours(from) {
       return Array.from({ length: 24 - from }, (_, i) => from + 1 + i);
     },
@@ -358,19 +347,23 @@ export default {
       this.error = "";
       try {
         const sent = this.next;
+        const zoneWas = read(this.base).zone;
         await saveHours(this.vendorId, this.productId, sent);
+        /* the doctor's vendor profile keeps the same zone for a new visit (Selldone's service_timezone); the hours
+           are saved either way, so a refusal here is not the doctor's problem */
+        if (sent.timezone && sent.timezone !== zoneWas) saveVendorZone(this.vendorId, sent.timezone).catch(() => {});
         /* saved: what was sent is what Selldone has, before the page has read it again */
         this.base = sent;
         say(t("dx.vp.said.hours", "Your hours are saved. Patients see them now."));
         this.$emit("saved", sent);
         return true;
       } catch (e) {
-        /* a visit was booked ahead since the page was read: Selldone keeps the length and the time zone then */
-        const held = e && e.status === 422 && /upcoming reservations/i.test(String(e.message || "")) && (this.zoneMoved || this.slot !== read(this.base).slot);
+        /* a visit was booked ahead since the page was read: Selldone keeps the length of a visit then */
+        const held = e && e.status === 422 && /upcoming reservations/i.test(String(e.message || "")) && this.slot !== read(this.base).slot;
         /* a zone this browser lists and Selldone does not know */
         const unknown = e && e.status === 422 && this.zoneMoved && /valid zone/i.test(String(e.message || ""));
         this.error = held
-          ? t("dx.vp.h.heldErr", "Nothing was saved: a visit is booked ahead, so the length of a visit and the time zone cannot change yet. Put those two back and save again.")
+          ? t("dx.vp.h.heldErr2", "Nothing was saved: a visit is booked ahead, so the length of a visit cannot change yet. Put the length back and save again.")
           : unknown
             ? t("dx.vp.h.zoneErr", "Nothing was saved: this time zone is not known to Doctorio. Choose a nearby city with the same time.")
             : (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.h.saveErr", "The hours were not saved. Try again.");

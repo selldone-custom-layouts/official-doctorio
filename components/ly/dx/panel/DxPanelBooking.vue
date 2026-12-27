@@ -204,7 +204,7 @@ import LyIcon from "../../LyIcon.vue";
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { dxMoney } from "../dx-data";
 import { addNote, closeVisit, createVisitBill, getBooking, listTimeline, reportCash, sendPatientMessage, setReject, setStep, setVisitPrice, undoOutcome } from "./dx-panel-api";
-import { DECLINE_REASONS, NO_SHOW, actionsOf, answersOf, canUndo, contactOf, kindWord, moneyOf, patientName, rejectWord, stamp, toBooking, visitType, whenOf } from "./dx-panel-data";
+import { DECLINE_REASONS, NO_SHOW, actionsOf, answersOf, canUndo, contactOf, kindWord, moneyOf, patientName, patientWhen, refusalWord, rejectWord, stamp, toBooking, visitType, whenOf } from "./dx-panel-data";
 import { say } from "./dx-panel-toast";
 
 export default {
@@ -279,6 +279,9 @@ export default {
       if (c.phone) rows.push({ k: t("dx.vp.phone", "Phone"), v: c.phone, href: "tel:" + c.phone.replace(/[^\d+]/g, "") });
       if (c.email) rows.push({ k: t("dx.vp.email", "Email"), v: c.email, href: "mailto:" + c.email });
       if (this.booking?.label) rows.push({ k: t("dx.vp.bookingNumber", "Booking number"), v: this.booking.label });
+      /* the patient booked from another time zone: the visit on their own clock */
+      const theirs = this.booking ? patientWhen(this.booking) : "";
+      if (theirs) rows.push({ k: t("dx.vp.patientTime", "Patient’s own time"), v: theirs });
       return rows;
     },
     /* what the doctor wrote to the patient (Selldone keeps up to 30 lines per booking) */
@@ -420,7 +423,7 @@ export default {
       await this.load();
     },
     problem(e) {
-      return (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.stepErr", "Selldone did not take this step. Try again.");
+      return refusalWord(e && e.reason) || (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.stepErr", "Selldone did not take this step. Try again.");
     },
     /* one step: the call, the line that says it was taken, the booking read again */
     async run(work, said) {

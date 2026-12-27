@@ -20,7 +20,7 @@ import { ShopTransportations } from "@selldone/core-js/enums/logistic/ShopTransp
 import { ETA } from "@selldone/core-js/enums/logistic/ETA.ts";
 import { catImage, catOf, catTitle, catTo, closeLayer, deliveryWays, hueOf, isLocalWay, layer, loadDm, ly, bySells, openLayer, pickupName, shopFacts, unitOf, productTo, wayIconOf, wayTitle } from "../ly";
 import { catalogueRoute } from "../../kalio/kalio-catalog";
-import { dxCartApprovalNote, dxCategoryRoute, dxDepositLines, dxDepositNote, dxDir, dxIsAgreed, dxIsVisit, dxLineNote, dxLineApprovalLine, dxLoadDir, dxMoney, dxPayWhere, dxVisitAnswers, dxVisitPast, dxVisitType, dxVisitWhen } from "../dx/dx-data";
+import { dxCartApprovalNote, dxCategoryRoute, dxDepositLines, dxDepositNote, dxDir, dxIsAgreed, dxIsVisit, dxLineNote, dxLineApprovalLine, dxLoadDir, dxMoney, dxPayWhere, dxVisitAnswers, dxVisitPast, dxVisitType, dxVisitWhen, dxVisitYourLine } from "../dx/dx-data";
 import { shownCount, stepTo } from "../../kalio/kalio-basket";
 import { productImage } from "../../kalio/kalio-catalog";
 import { money } from "../../region-switcher/region";
@@ -463,6 +463,10 @@ export default {
     },
     dxWhen(it: any): string {
       return dxVisitWhen(it, (this as any).$shop?.name);
+    },
+    /* "Your time: Tue, Dec 29 · 6:00 PM (Berlin, GMT+1)", when the line keeps the patient's own zone */
+    dxYour(it: any): string {
+      return dxVisitYourLine(it, (this as any).$shop?.name);
     },
     dxAnswers(it: any) {
       return dxVisitAnswers(it, (this as any).$shop?.name);

@@ -261,11 +261,14 @@ export default {
     bookings() {
       /* the length of each visit product's times (a booking's list row does not carry it) */
       const lengths = {};
+      /* and each visit's time zone now (a booking keeps the zone it was booked in) */
+      const zones = {};
       for (const o of this.offers) {
         const id = o?.product?.id || o?.product_id;
         if (id) lengths[String(id)] = slotLength(o?.product?.outputs);
+        if (id && o?.product?.outputs?.timezone) zones[String(id)] = String(o.product.outputs.timezone);
       }
-      return this.orders.map((o) => toBooking(o, lengths));
+      return this.orders.map((o) => toBooking(o, lengths, zones));
     },
     waiting() {
       return this.bookings.filter(needsDoctor).length;

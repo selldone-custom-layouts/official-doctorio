@@ -37,7 +37,7 @@
 <script>
 import { t } from "../../../kalio/i18n/kalio-i18n";
 import { closeVisit, setStep, undoOutcome } from "./dx-panel-api";
-import { actionsOf, kindWord, moneyOf, patientName, patientNote, visitType, whenOf } from "./dx-panel-data";
+import { actionsOf, kindWord, moneyOf, patientName, patientNote, refusalWord, visitType, whenOf } from "./dx-panel-data";
 import { say } from "./dx-panel-toast";
 
 export default {
@@ -89,7 +89,7 @@ export default {
         const undo = await work();
         say(said, typeof undo === "function" ? undo : null);
       } catch (e) {
-        this.error = (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.stepErr", "Selldone did not take this step. Try again.");
+        this.error = refusalWord(e && e.reason) || (e && e.status && e.message && e.message !== "network" ? e.message : "") || t("dx.vp.stepErr", "Selldone did not take this step. Try again.");
       } finally {
         this.busy = false;
         this.$emit("changed");

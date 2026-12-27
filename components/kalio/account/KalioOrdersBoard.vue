@@ -66,7 +66,7 @@
               >{{ t("ly.acc.orderCode", "Order {code}", { code: code(order) }) }}<span :class="['tagx', '-' + standing(order).tone]">{{ standing(order).word }}</span></b
             ><!-- Doctorio: each visit of the booking: the specialist, the day and time, the reservation's own state -->
             <small v-for="v in visitsOf(order)" :key="v.id" class="dx-ol-v"
-              ><bdi class="dx-ol-n">{{ v.name }}</bdi><span>{{ v.when }}</span><span v-if="v.rs" :class="['dx-rs', '-' + v.rs.tone]">{{ v.rs.word }}</span></small
+              ><bdi class="dx-ol-n">{{ v.name }}</bdi><span>{{ v.when }}</span><span v-if="v.your">{{ v.your }}</span><span v-if="v.rs" :class="['dx-rs', '-' + v.rs.tone]">{{ v.rs.word }}</span></small
             ><small
               ><template v-if="depositOf(order)"><span class="dx-ol-dep">{{ t("dx.dep.label", "Booking deposit") }}</span> · </template>{{ longDate(order.reserved_at || order.created_at) }} · {{ lineOf(order) }}</small
             ><small v-if="chatCount(order)" class="ly-ol-chat"><ly-icon name="chat" />{{ t("ly.acc.messages", { one: "{n} message", other: "{n} messages" }, { n: chatCount(order) }) }}</small></span
@@ -97,7 +97,7 @@ import LyIcon from "../../ly/LyIcon.vue";
 import LyEmpty from "../../ly/ui/LyEmpty.vue";
 import { longDate, orderLine } from "../../ly/order/od";
 import { money } from "../../region-switcher/region";
-import { dxDepositLines, dxIsVisit, dxReservation, dxVisitWhen } from "../../ly/dx/dx-data";
+import { dxDepositLines, dxIsVisit, dxReservation, dxVisitWhen, dxVisitYourLine } from "../../ly/dx/dx-data";
 import {
   ORDERS_DESK,
   FILTERS,
@@ -240,7 +240,7 @@ export default {
     visitsOf(order) {
       const full = account.details[order.id];
       const lines = (full?.items?.length ? full.items : order.items || []).filter(dxIsVisit);
-      return lines.slice(0, 4).map((it) => ({ id: it.id, name: it.product?.title || "", when: dxVisitWhen(it, this.$shop?.name), rs: standing(order).tone === "off" ? null : dxReservation(it) }));
+      return lines.slice(0, 4).map((it) => ({ id: it.id, name: it.product?.title || "", when: dxVisitWhen(it, this.$shop?.name), your: dxVisitYourLine(it, this.$shop?.name), rs: standing(order).tone === "off" ? null : dxReservation(it) }));
     },
     /* every visit of the booking was booked with a deposit: the amount of the row is the deposit */
     depositOf(order) {

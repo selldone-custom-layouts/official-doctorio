@@ -94,6 +94,8 @@
                   >
                   <template v-if="dxIsVisit(it)">
                     <span class="cr-u dx-cr-s"><ly-icon name="cal" /><b>{{ dxWhen(it) }}</b></span>
+                    <!-- the patient's own time, when the booking keeps a zone of theirs that differs from the clinic's -->
+                    <span v-if="dxYour(it)" class="cr-u dx-my">{{ dxYour(it) }}</span>
                     <span v-if="dxPast(it)" class="cr-u dx-cr-past" role="alert">{{ t("dx.co.past", "This time has passed.") }} <router-link :to="dxLineTo(it)">{{ t("dx.co.pickNew", "Pick a new time") }}</router-link></span>
                     <span v-for="r in dxAnswers(it)" :key="r.k" class="cr-u dx-cr-a" data-shop-text><span>{{ r.k }}</span><bdi>{{ r.v }}</bdi></span>
                     <span v-if="dxHow(it)" class="cr-u dx-cr-how">{{ dxHow(it) }}</span>
@@ -438,7 +440,7 @@
                 <li v-for="it in nx_lines" :key="it.id">
                   <span class="rc-th"><img :src="nx_img(it)" alt="" /></span>
                   <span class="rc-n"
-                    ><b>{{ it.product?.title }}</b><small v-if="dxIsVisit(it)">{{ dxWhen(it) }}</small><small v-if="dxPast(it)" class="dx-rc-past">{{ t("dx.co.pastShort", "This time has passed. Go back to the cart to pick a new one.") }}</small><small v-if="dxIsVisit(it) && dxType(it)" data-shop-text>{{ dxType(it) }}</small><small v-if="dxDeposit(it)" class="dx-rc-dep">{{ t("dx.dep.label", "Booking deposit") }}</small><small v-else-if="dxAgreed(it)" class="dx-rc-dep">{{ dxWhere(it) }}</small><small v-if="!dxIsVisit(it)">{{ nx_shown(it) }} × {{ nx_money(it.price) }}</small></span
+                    ><b>{{ it.product?.title }}</b><small v-if="dxIsVisit(it)">{{ dxWhen(it) }}</small><small v-if="dxYour(it)">{{ dxYour(it) }}</small><small v-if="dxPast(it)" class="dx-rc-past">{{ t("dx.co.pastShort", "This time has passed. Go back to the cart to pick a new one.") }}</small><small v-if="dxIsVisit(it) && dxType(it)" data-shop-text>{{ dxType(it) }}</small><small v-if="dxDeposit(it)" class="dx-rc-dep">{{ t("dx.dep.label", "Booking deposit") }}</small><small v-else-if="dxAgreed(it)" class="dx-rc-dep">{{ dxWhere(it) }}</small><small v-if="!dxIsVisit(it)">{{ nx_shown(it) }} × {{ nx_money(it.price) }}</small></span
                   >
                   <span v-if="!dxAgreed(it)" class="rc-v money">{{ nx_money(it.price * nx_shown(it)) }}</span>
                 </li>

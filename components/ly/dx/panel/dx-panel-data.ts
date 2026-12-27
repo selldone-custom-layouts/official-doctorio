@@ -17,7 +17,8 @@
  *    product's outputs (type APPOINTMENT).
  */
 import { t } from "../../../kalio/i18n/kalio-i18n";
-import { dxDayLabel, dxHourLabel, dxMoney } from "../dx-data";
+import { dxDayLabel, dxHourLabel, dxMoney, dxVisitInstant, dxVisitYourZone, dxWhenIn } from "../dx-data";
+import { clockIn, sameClock, zoneOffset, zonePlace } from "../dx-zones";
 
 export const STEPS = ["CheckQueue", "OrderConfirm", "PreparingOrder", "SentOrder", "ToCustomer"] as const;
 export type Step = (typeof STEPS)[number];
@@ -45,6 +46,42 @@ export const NO_SHOW = "UserNotResponding";
 
 /** The lengths of a visit Selldone offers (outputs.slot_minutes). */
 export const SLOT_LENGTHS = [15, 20, 30, 45, 60] as const;
+
+/**
+ * Why Selldone refused a step, in a sentence a doctor can act on. Selldone answers one general sentence ("It is not
+ * possible to apply the requested changes.") with a reason beside it (since 26 Dec 2026). "" for a reason this
+ * panel has no words for: the caller then shows Selldone's own sentence.
+ */
+export function refusalWord(reason: string): string {
+  switch (reason) {
+    case "confirm_first":
+      return t("dx.vp.why.confirmFirst", "Confirm this booking first, then say how the visit went.");
+    case "no_show_too_early":
+      return t("dx.vp.why.tooEarly", "You can mark “did not come” once the visit’s time has come.");
+    case "cash_review_pending":
+      return t("dx.vp.why.cashReview", "Doctorio is still checking the cash you reported for this booking. This can change after that.");
+    case "payment_required":
+      return t("dx.vp.why.payment", "This booking has not been paid yet, so this step is not open.");
+    case "marketplace_approval_required":
+      return t("dx.vp.why.approval", "Doctorio has to approve this booking first.");
+    case "parent_completed":
+    case "order_completed":
+      return t("dx.vp.why.completed", "This booking is already closed, so nothing more can change on it.");
+    case "undo_expired":
+      return t("dx.vp.why.undoLate", "The five minutes to take this back are over.");
+    case "withdrawn":
+      return t("dx.vp.why.withdrawn", "The patient cancelled this booking.");
+    case "settlement_started":
+      return t("dx.vp.why.settled", "The money of this booking is already being paid out, so it cannot change.");
+    case "order_state_changed":
+    case "payment_state_changed":
+    case "outcome_changed":
+    case "outcome_recorded":
+      return t("dx.vp.why.changed", "This booking changed in the meantime. Look at it again, then try once more.");
+    default:
+      return "";
+  }
+}
 
 export function rejectWord(code: string): string {
   switch (code) {
@@ -121,9 +158,26 @@ function lengthOf(line: any, lengths?: Record<string, number>): number {
   return known > 0 ? known : 60;
 }
 
-export function toBooking(order: any, lengths?: Record<string, number>): Booking {
+/**
+ * `zones` is the page's map of product id → the visit's time zone now. A booking keeps the zone it was booked in
+ * and its real moment; when the doctor has changed the clinic's zone since (Selldone allows it with visits booked
+ * ahead, since 26 Dec 2026), the booking is placed on the clinic's clock of today, where the doctor works.
+ */
+export function toBooking(order: any, lengths?: Record<string, number>, zones?: Record<string, string>): Booking {
   const line = lineOf(order);
-  const ap = line?.preferences?.appointment || null;
+  let ap = line?.preferences?.appointment || null;
+  const zoneNow = String(zones?.[String(line?.product_id)] || line?.product?.outputs?.timezone || "");
+  if (ap?.date && ap.timezone && zoneNow && zoneNow !== ap.timezone) {
+    const at = dxVisitInstant(line);
+    try {
+      if (Number.isFinite(at) && !sameClock(String(ap.timezone), zoneNow, at)) {
+        const c = clockIn(at, zoneNow);
+        ap = { ...ap, date: c.date, hour: Math.floor(c.minutes / 60), minute: c.minutes % 60, timezone: zoneNow };
+      }
+    } catch (e) {
+      /* a zone this browser does not know: the booking stays on the clock it was booked on */
+    }
+  }
   const step = (STEPS as readonly string[]).includes(order?.delivery_state) ? (order.delivery_state as Step) : "CheckQueue";
   const rejected = order?.reject ? String(order.reject) : "";
   const canceled = order?.status === "Canceled";
@@ -251,6 +305,22 @@ export function whenOf(b: Booking): string {
   return `${dxDayLabel(b.date)} · ${timeRange(b.at, b.length)}`;
 }
 
+/**
+ * The visit on the patient's own clock, when the booking kept the patient's time zone and it reads another time
+ * than the clinic's ("Tue, Dec 29 · 6:00 PM in Berlin (GMT+1)"): worth knowing before a video or a phone visit.
+ * "" otherwise. Selldone keeps the zone on the line (service_reservation.customer_timezone, since 26 Dec 2026).
+ */
+export function patientWhen(b: Booking): string {
+  if (!b.line) return "";
+  const zone = dxVisitYourZone(b.line);
+  if (!zone) return "";
+  const at = dxVisitInstant(b.line);
+  const when = dxWhenIn(at, zone);
+  if (!when) return "";
+  const offset = zoneOffset(zone, at);
+  return t("dx.vp.patientWhen", "{when} in {city}", { when, city: zonePlace(zone) + (offset ? " (" + offset + ")" : "") });
+}
+
 /** A booking's place in time, for sorting: its day, then its start. */
 export function timeKey(b: Booking): string {
   return (b.date || "9999-99-99") + String(Math.max(0, b.at)).padStart(4, "0");
@@ -369,110 +439,8 @@ export function nowMinutesIn(timezone: string): number {
   }
 }
 
-/* ――― time zones (the visit product's outputs.timezone, an IANA name such as "America/Chicago") ――― */
-
-/* A browser still names some zones the old way ("Asia/Calcutta"); Selldone takes only today's IANA name
-   ("Asia/Kolkata") and answers 422 "must be a valid zone" to the old one (seen on the shop, 26 Dec 2026). */
-const ZONE_NOW: Record<string, string> = {
-  "Africa/Asmera": "Africa/Asmara",
-  "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
-  "America/Catamarca": "America/Argentina/Catamarca",
-  "America/Cordoba": "America/Argentina/Cordoba",
-  "America/Jujuy": "America/Argentina/Jujuy",
-  "America/Mendoza": "America/Argentina/Mendoza",
-  "America/Coral_Harbour": "America/Atikokan",
-  "America/Godthab": "America/Nuuk",
-  "America/Indianapolis": "America/Indiana/Indianapolis",
-  "America/Louisville": "America/Kentucky/Louisville",
-  "Asia/Calcutta": "Asia/Kolkata",
-  "Asia/Katmandu": "Asia/Kathmandu",
-  "Asia/Rangoon": "Asia/Yangon",
-  "Asia/Saigon": "Asia/Ho_Chi_Minh",
-  "Atlantic/Faeroe": "Atlantic/Faroe",
-  "Europe/Kiev": "Europe/Kyiv",
-  "Pacific/Enderbury": "Pacific/Kanton",
-  "Pacific/Ponape": "Pacific/Pohnpei",
-  "Pacific/Truk": "Pacific/Chuuk",
-};
-
-/** Today's name of a zone, when this browser can tell the time in it (else the name as it came). */
-export function zoneNow(zone: string): string {
-  const now = ZONE_NOW[zone];
-  if (!now) return zone;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: now }).format();
-    return now;
-  } catch (e) {
-    return zone;
-  }
-}
-
-/** The zone of the device the panel is open on, "" when the browser does not say. */
-export function deviceZone(): string {
-  try {
-    return zoneNow(new Intl.DateTimeFormat().resolvedOptions().timeZone || "");
-  } catch (e) {
-    return "";
-  }
-}
-
-/** "America/Argentina/Buenos_Aires" → "Buenos Aires, Argentina"; "America/Chicago" → "Chicago". */
-export function zoneCity(zone: string): string {
-  const parts = String(zone || "")
-    .split("/")
-    .slice(1)
-    .map((p) => p.replace(/_/g, " "));
-  return parts.length ? parts.reverse().join(", ") : String(zone || "");
-}
-
-/** The zone's hours from GMT right now, as people write it: "GMT−6", "GMT+3:30", "GMT". "" when unknown. */
-export function zoneOffset(zone: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(new Date());
-    return (parts.find((p) => p.type === "timeZoneName")?.value || "").replace("-", "−");
-  } catch (e) {
-    return "";
-  }
-}
-
-/** The zone's everyday name ("Central Time"), "" when the browser only has the offset or repeats the city. */
-export function zoneName(zone: string): string {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(new Date());
-    const name = parts.find((p) => p.type === "timeZoneName")?.value || "";
-    return /^GMT/.test(name) || name === zoneCity(zone) + " Time" ? "" : name;
-  } catch (e) {
-    return "";
-  }
-}
-
-/** "Chicago (GMT−6)"; with the everyday name: "Chicago, Central Time (GMT−6)". */
-export function zoneWord(zone: string, named = false): string {
-  if (!zone) return "";
-  const offset = zoneOffset(zone);
-  const name = named ? zoneName(zone) : "";
-  return (zone === "UTC" ? "UTC" : zoneCity(zone)) + (name ? ", " + name : "") + (offset && zone !== "UTC" ? " (" + offset + ")" : "");
-}
-
-/** Every zone the browser knows, as Selldone's own dashboard lists them (plus UTC), each under its part of the
- *  world and in the order of the alphabet. `keep` is a zone that must be in the list (the one the visit has). */
-export function zoneList(keep = ""): { region: string; zones: { id: string; word: string }[] }[] {
-  let ids: string[] = [];
-  try {
-    ids = (Intl as any).supportedValuesOf("timeZone");
-  } catch (e) {
-    ids = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Paris", "Asia/Dubai", "Asia/Tehran", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney"];
-  }
-  const all = [...new Set([...ids.map(zoneNow), "UTC", keep].filter((z) => z && !/^Etc\//.test(z)))];
-  const groups: Record<string, { id: string; word: string }[]> = {};
-  for (const id of all) {
-    const region = id.includes("/") ? id.split("/")[0] : "UTC";
-    (groups[region] = groups[region] || []).push({ id, word: zoneWord(id) });
-  }
-  return Object.keys(groups)
-    .sort((a, b) => (a === "UTC" ? 1 : b === "UTC" ? -1 : a.localeCompare(b)))
-    .map((region) => ({ region, zones: groups[region].sort((a, b) => a.word.localeCompare(b.word)) }));
-}
+/* ――― time zones: the helpers live in ../dx-zones (the booking box and the visit's pages use them too) ――― */
+export { deviceZone, zoneCity, zoneList, zoneName, zoneNow, zoneOffset, zoneWord } from "../dx-zones";
 
 export function addDays(date: string, n: number): string {
   const d = new Date(date + "T12:00:00Z");

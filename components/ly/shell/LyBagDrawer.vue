@@ -24,6 +24,7 @@
             <div class="dw-tx">
               <router-link :to="productTo(it)" class="dw-n" @click="close">{{ it.product?.title }}</router-link>
               <small v-if="isVisit(it)" class="dx-dw-s"><b>{{ whenOf(it) }}</b></small>
+              <small v-if="yourOf(it)" class="dx-dw-s">{{ yourOf(it) }}</small>
               <small v-if="pastOf(it)" class="dx-dw-past" role="alert">{{ t("dx.co.past", "This time has passed.") }}</small>
               <small v-if="isVisit(it) && typeOf(it)" data-shop-text>{{ typeOf(it) }}</small>
               <!-- booked with a deposit: the amount is the deposit, not the visit's fee -->
@@ -130,7 +131,7 @@ import { shownCount, stepTo } from "../../kalio/kalio-basket";
 import { productImage as lineImage } from "../../kalio/kalio-catalog";
 import { currentCurrency, money } from "../../region-switcher/region";
 import { t } from "../../kalio/i18n/kalio-i18n";
-import { dxCartApprovalNote, dxDepositLines, dxDepositNote, dxIsAgreed, dxIsVisit, dxLineNote, dxPayWhere, dxVisitPast, dxVisitType, dxVisitWhen } from "../dx/dx-data";
+import { dxCartApprovalNote, dxDepositLines, dxDepositNote, dxIsAgreed, dxIsVisit, dxLineNote, dxPayWhere, dxVisitPast, dxVisitType, dxVisitWhen, dxVisitYourLine } from "../dx/dx-data";
 
 export default {
   name: "LyBagDrawer",
@@ -265,6 +266,9 @@ export default {
     depositOf: dxDepositNote,
     agreedOf(it) {
       return dxIsAgreed(it?.product);
+    },
+    yourOf(it) {
+      return dxVisitYourLine(it, this.shop?.name);
     },
     whenOf(it) {
       return dxVisitWhen(it, this.shop?.name);

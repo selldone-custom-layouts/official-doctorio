@@ -1762,6 +1762,56 @@
   color: var(--ly-muted);
 }
 
+/* 1.4.0: the patient's own time zone. The sentence under the title with its text button, the zone list, the
+   patient's own time under each time and in the summary, Selldone's reminder, and the "Your time" line wherever a
+   booked visit is printed (cart, checkout, the visit's page, My visits). */
+.ly .dx-book-zone .dx-textbtn {
+  display: inline;
+  margin: 0;
+  padding: 2px 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ly .dx-book-zpick {
+  margin-top: 10px;
+}
+.ly .dx-kv .dx-kv-my {
+  display: block;
+  margin-top: 2px;
+  font: 600 13.5px/1.4 var(--ly-sans);
+  color: var(--ly-soft-ink);
+}
+.ly .dx-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font: 500 15px/1.4 var(--ly-sans);
+  color: var(--ly-ink);
+  cursor: pointer;
+}
+.ly .dx-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--ly-act);
+  cursor: pointer;
+}
+.ly .dx-my {
+  display: block;
+  font: 600 13.5px/1.4 var(--ly-sans);
+  color: var(--ly-ink);
+}
+/* the visit's page: "Add to my calendar" under a visit's time */
+.ly .dx-od-cal {
+  justify-self: start;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
 /* 1.1.2: how a booking of this visit is confirmed (the booking box) */
 .ly .dx-book .dx-how {
   display: flex;
