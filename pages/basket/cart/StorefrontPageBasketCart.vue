@@ -610,7 +610,7 @@ import KalioCartLines from "../../../components/kalio/checkout/KalioCartLines.vu
 import KalioOftenAdded from "../../../components/kalio/KalioOftenAdded.vue";
 import KalioAddressSheet from "../../../components/kalio/checkout/KalioAddressSheet.vue";
 import { formatDate, t } from "../../../components/kalio/i18n/kalio-i18n";
-import LyCart from "../../../components/ly/buy/ly-cart";
+import LyCart, { lyKeepTyped, lyTypedOf } from "../../../components/ly/buy/ly-cart";
 import LyIcon from "../../../components/ly/LyIcon.vue";
 import LyLineQb from "../../../components/ly/buy/LyLineQb.vue";
 import LyPt from "../../../components/ly/ui/LyPt.vue";
@@ -1455,6 +1455,11 @@ export default {
            one left is dropped, or it put back the delivery it was sent with (pickup chosen, then the answer to the
            email's update arrived last and the order went back to "no way") */
         const seq = (this.ly_seq = (this.ly_seq || 0) + 1);
+        /* (Doctorio, 27 Dec 2026) the name, phone and note as they leave with this update. The answer carries them
+           back as they were sent, so a field the buyer went on typing in while the update was on its way was put
+           back to its older words: a note for the clinic typed right after the phone was wiped, and the booking
+           was placed without it. A field changed since the update left keeps the buyer's words. */
+        const sentReceiver = lyTypedOf(this.basket?.receiver_info);
 
         this.busy_save = true;
         //console.log("🧨 setBasketConfig");
@@ -1486,7 +1491,7 @@ export default {
               this.setBasketBill(this.basket, data.bill);
 
               // ➔ Update user delivery info:
-              this.basket.receiver_info = data.receiver_info;
+              this.basket.receiver_info = lyKeepTyped(data.receiver_info, sentReceiver, this.basket.receiver_info);
               this.basket.delivery_info = data.delivery_info;
               this.basket.billing = this.isObject(data.billing)
                 ? data.billing

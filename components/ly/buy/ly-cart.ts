@@ -20,7 +20,7 @@ import { ShopTransportations } from "@selldone/core-js/enums/logistic/ShopTransp
 import { ETA } from "@selldone/core-js/enums/logistic/ETA.ts";
 import { catImage, catOf, catTitle, catTo, closeLayer, deliveryWays, hueOf, isLocalWay, layer, loadDm, ly, bySells, openLayer, pickupName, shopFacts, unitOf, productTo, wayIconOf, wayTitle } from "../ly";
 import { catalogueRoute } from "../../kalio/kalio-catalog";
-import { dxCartApprovalNote, dxCategoryRoute, dxDepositLines, dxDepositNote, dxDir, dxIsAgreed, dxIsVisit, dxLineNote, dxLineApprovalLine, dxLoadDir, dxMoney, dxPayWhere, dxVisitAnswers, dxVisitPast, dxVisitType, dxVisitWhen, dxVisitYourLine } from "../dx/dx-data";
+import { DX_NOTE_KEY, dxNoteIsField, dxCartApprovalNote, dxCategoryRoute, dxDepositLines, dxDepositNote, dxDir, dxIsAgreed, dxIsVisit, dxLineNote, dxLineApprovalLine, dxLoadDir, dxMoney, dxPayWhere, dxVisitAnswers, dxVisitPast, dxVisitType, dxVisitWhen, dxVisitYourLine } from "../dx/dx-data";
 import { shownCount, stepTo } from "../../kalio/kalio-basket";
 import { productImage } from "../../kalio/kalio-catalog";
 import { money } from "../../region-switcher/region";
@@ -83,6 +83,33 @@ export function isPickupWay(info: any): boolean {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** The receiver's fields the buyer types in at checkout (the name for the clinic, the phone, the note). */
+const TYPED = ["name", "phone", "message"] as const;
+
+/** What the buyer has typed for the receiver so far: taken when a basket update leaves. */
+export function lyTypedOf(receiver: any): Record<string, string> {
+  const r = receiver && typeof receiver === "object" && !Array.isArray(receiver) ? receiver : {};
+  const out: Record<string, string> = {};
+  for (const k of TYPED) out[k] = r[k] == null ? "" : String(r[k]);
+  return out;
+}
+
+/**
+ * The receiver to keep when a basket update's answer comes back. The answer carries the name, phone and note as
+ * they were sent; a field the buyer changed while the update was on its way keeps the buyer's words (it leaves
+ * with the next update, on blur). Without this the answer put the field back: a note typed while the phone's
+ * update was in flight was wiped (seen on Doctorio, 27 Dec 2026).
+ */
+export function lyKeepTyped(answer: any, sent: Record<string, string>, now: any): any {
+  if (!now || typeof now !== "object" || Array.isArray(now)) return answer;
+  const typed = lyTypedOf(now);
+  const changed = TYPED.filter((k) => typed[k] !== (sent?.[k] ?? ""));
+  if (!changed.length) return answer;
+  const next: any = answer && typeof answer === "object" && !Array.isArray(answer) ? { ...answer } : {};
+  for (const k of changed) next[k] = now[k];
+  return next;
+}
 
 export default {
   data: () => ({ ly, layer, nx_touched: {} as Record<string, boolean>, nx_tried: false, nx_billing_other: false, nx_note: "" }),
@@ -657,6 +684,32 @@ export default {
       read("co-phone", "nx_phone");
       if (changed) this.nx_save_contact();
     },
+    /**
+     * Doctorio: write the checkout's note for the clinic on every visit in the cart (the line's own answers, under
+     * DX_NOTE_KEY). The doctor's panel reads a visit's answers; the order's receiver note reaches the shop only.
+     * An emptied note is taken off the lines again.
+     */
+    async dxSaveLineNotes(this: any): Promise<void> {
+      const basket = this.basket;
+      if (!this.isService || !basket?.id || !Array.isArray(basket.items)) return;
+      const note = String(this.nx_note_value || "").trim();
+      for (const item of basket.items) {
+        if (!item?.id || !dxIsVisit(item) || dxNoteIsField(item.product)) continue;
+        const before = item.message && typeof item.message === "object" && !Array.isArray(item.message) ? item.message : {};
+        if (String(before[DX_NOTE_KEY] ?? "") === note) continue;
+        const message: Record<string, any> = { ...before };
+        if (note) message[DX_NOTE_KEY] = note;
+        else delete message[DX_NOTE_KEY];
+        const form = new FormData();
+        form.append("basket_id", String(basket.id));
+        form.append("basket_item_id", String(item.id));
+        form.append("message", JSON.stringify(message));
+        const { data } = await window.axios.post(window.XAPI.POST_BASKET_ITEM_MESSAGE(this.$shop.name, item.product_id), form, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        if (data?.item) item.message = data.item.message;
+      }
+    },
     nx_place(this: any) {
       this.nx_read_fields();
       const miss = this.nx_missing;
@@ -678,12 +731,15 @@ export default {
          back (busy_save), so a way chosen a moment ago is the one priced (19 Nov 2026). At most 15 s. */
       if (this.ly_pay_waiting) return;
       this.ly_pay_waiting = true;
+      /* Doctorio: the note for the clinic goes on each visit's own line first, where the doctor reads it. A note
+         that could not be saved there never holds the booking back (the shop still has it with the order). */
+      const notes: Promise<void> = Promise.race([this.dxSaveLineNotes().catch(() => {}), new Promise<void>((r) => setTimeout(r, 6000))]);
       const open = () => {
         if (!this.ly_pay_waiting) return;
         this.ly_pay_waiting = false;
         stop();
         clearTimeout(timer);
-        this.onPay();
+        notes.then(() => this.onPay());
       };
       const stop = this.$watch(
         () => this.busy_save || this.busy_bill,

@@ -17,7 +17,7 @@
  *    product's outputs (type APPOINTMENT).
  */
 import { t } from "../../../kalio/i18n/kalio-i18n";
-import { dxDayLabel, dxHourLabel, dxMoney, dxVisitInstant, dxVisitYourZone, dxWhenIn } from "../dx-data";
+import { DX_NOTE_KEY, dxDayLabel, dxHourLabel, dxMoney, dxVisitInstant, dxVisitYourZone, dxWhenIn } from "../dx-data";
 import { clockIn, sameClock, zoneOffset, zonePlace } from "../dx-zones";
 
 export const STEPS = ["CheckQueue", "OrderConfirm", "PreparingOrder", "SentOrder", "ToCustomer"] as const;
@@ -396,7 +396,8 @@ export function answersOf(b: Booking, product: any): { k: string; v: string }[] 
   for (const key of Object.keys(m)) {
     if (seen.has(key)) continue;
     const v = say(null, m[key]);
-    if (v) rows.push({ k: key.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()), v });
+    /* the note the patient wrote for the clinic at checkout rides on the visit's line (DX_NOTE_KEY) */
+    if (v) rows.push({ k: key === DX_NOTE_KEY ? t("dx.vp.noteK", "Note from the patient") : key.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()), v });
   }
   return rows;
 }

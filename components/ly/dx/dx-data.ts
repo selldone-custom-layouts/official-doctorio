@@ -717,6 +717,28 @@ export function dxClinicTime(line: any, shop?: string): string {
 }
 
 /** The patient's answers saved with the line (the visit's own form): [{ k: "Visit type", v: "Video" }, …]. */
+/**
+ * Where the checkout's "A note for the clinic" is kept so the doctor can read it: one more answer on the visit's own
+ * line (the basket item's message, Selldone's store for a service's answers). Selldone gives a vendor the line's
+ * answers, never the order's receiver note (receiver_info.message is the shop owner's alone; checked on the shop,
+ * 27 Dec 2026: a note saved there did not appear anywhere in the doctor's order). A visit whose own form already
+ * has a field called "note" keeps that field: the checkout's note is then not written over it.
+ */
+export const DX_NOTE_KEY = "note";
+
+/** Does the visit's own form ask a question stored under the note's key? */
+export function dxNoteIsField(product: any): boolean {
+  return (Array.isArray(product?.inputs) ? product.inputs : []).some((i: any) => String(i?.name || "") === DX_NOTE_KEY);
+}
+
+/** The patient's checkout note kept on a visit's line ("" when there is none, or when the key is the form's own). */
+export function dxVisitNote(line: any, shop?: string): string {
+  const msg = line?.message;
+  if (!msg || typeof msg !== "object" || Array.isArray(msg)) return "";
+  if (dxNoteIsField(dxVisitProduct(line, shop) || line?.product)) return "";
+  return typeof msg[DX_NOTE_KEY] === "string" ? msg[DX_NOTE_KEY].trim() : "";
+}
+
 export function dxVisitAnswers(line: any, shop?: string): { k: string; v: string }[] {
   const msg = line?.message;
   if (!msg || typeof msg !== "object" || Array.isArray(msg)) return [];
@@ -739,10 +761,13 @@ export function dxVisitAnswers(line: any, shop?: string): { k: string; v: string
   }
   /* answers whose field the clinic has since removed still belong to the visit */
   for (const [k, raw] of Object.entries(msg)) {
-    if (seen.has(k) || (raw && typeof raw === "object" && !Array.isArray(raw))) continue;
+    if (seen.has(k) || k === DX_NOTE_KEY || (raw && typeof raw === "object" && !Array.isArray(raw))) continue;
     const v = say(raw);
     if (v && !inputs.length) rows.push({ k, v });
   }
+  /* the note the patient wrote for the clinic at checkout (kept with the visit, see DX_NOTE_KEY) */
+  const note = dxVisitNote(line, shop);
+  if (note) rows.push({ k: t("dx.co.noteK", "Your note for the clinic"), v: note });
   return rows;
 }
 
